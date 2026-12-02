@@ -1,4 +1,5 @@
 using System.Windows;
+using System.Windows.Media;
 using OtterMonitor.Core;
 
 namespace OtterMonitor.App;
@@ -21,12 +22,32 @@ public partial class MainWindow
     }
     private void SizeApiBalances()
     {
-        var visible = settings.Visibility;
-        var count = (visible.OpenAi ? 1 : 0) + (visible.Jev ? 1 : 0) + (visible.Anthropic ? 1 : 0);
-        var available = count == 0 ? 0 : Math.Max(0, CompactDragArea.ActualWidth - 24) / count;
-        OpenAiBalanceColumn.MaxWidth = Math.Min(visible.Jev ? 130 : 220, available);
-        JevBalanceColumn.MaxWidth = Math.Min(visible.OpenAi ? 110 : 220, available);
-        AnthropicBalanceColumn.MaxWidth = Math.Min(150, available);
+        if (ToolbarActions is null) return;
+        var unlimited = new Size(double.PositiveInfinity, double.PositiveInfinity);
+        var balances = new[]
+        {
+            (BalanceButton, CompactBalanceText, OpenAiBalanceColumn, OpenAiStaleIndicator),
+            (JevBalanceButton, CompactJevBalanceText, JevBalanceColumn, JevStaleIndicator),
+            (AnthropicBalanceButton, CompactAnthropicBalanceText, AnthropicBalanceColumn, AnthropicStaleIndicator)
+        };
+        foreach (var (button, text, column, indicator) in balances)
+        {
+            column.MaxWidth = double.PositiveInfinity;
+            if (button.Visibility != Visibility.Visible) { column.MinWidth = 0; continue; }
+            text.Measure(unlimited);
+            // Icon (16), icon spacing (6), and the button's own padding and margins.
+            column.MinWidth = Math.Ceiling(text.DesiredSize.Width + 22 + button.Padding.Left + button.Padding.Right
+                + button.Margin.Left + button.Margin.Right + (indicator.Visibility == Visibility.Visible ? 8 : 0));
+        }
+        OtterMenuButton.Measure(unlimited);
+        ToolbarActions.Measure(unlimited);
+        var balancesWidth = balances.Sum(balance => balance.Item3.MinWidth);
+        var toolbarMargins = ToolbarContent.Margin.Left + ToolbarContent.Margin.Right;
+        monitorMinimumWidth = Math.Max(300, Math.Ceiling(OtterMenuButton.DesiredSize.Width + ToolbarActions.DesiredSize.Width
+            + balancesWidth + BalanceCaptionColumn.MinWidth + toolbarMargins + 8)); // Column gap and window borders.
+        MonitorColumn.MinWidth = monitorMinimumWidth - 4;
+        MinWidth = monitorMinimumWidth + (ChatHost.Visibility == Visibility.Visible ? 266 : 0);
+        if (Width < MinWidth) Width = MinWidth;
     }
     private bool SetDashboardVisibility(DashboardVisibility visible)
     {
@@ -34,6 +55,38 @@ public partial class MainWindow
         settings.Visibility = visible;
         if (!Save()) { settings.Visibility = previous; return false; }
         ApplyDashboardVisibility(); return true;
+    }
+
+    private async Task VerifyBalanceWidths(Action<bool, string> check)
+    {
+        var saved = (balance, jevBalance, anthropicBalance, Width);
+        try
+        {
+            var now = DateTime.UtcNow;
+            balance = new(12345.67m, now, now, "ok");
+            jevBalance = new(-12.34m, now, now, "ok");
+            anthropicBalance = new(987654.32m, now, now, "ok");
+            Changed(nameof(BalanceLabel)); JevBalanceChanged(); AnthropicBalanceChanged();
+            await Dispatcher.InvokeAsync(() => { }, System.Windows.Threading.DispatcherPriority.ContextIdle);
+            SizeApiBalances();
+            Width = MinWidth; UpdateLayout();
+            foreach (var text in new[] { CompactBalanceText, CompactJevBalanceText, CompactAnthropicBalanceText })
+            {
+                var formatted = new FormattedText(text.Text, UiText.Culture, text.FlowDirection,
+                    new Typeface(text.FontFamily, text.FontStyle, text.FontWeight, text.FontStretch),
+                    text.FontSize, text.Foreground, VisualTreeHelper.GetDpi(text).PixelsPerDip);
+                check(text.ActualWidth + 0.5 >= formatted.WidthIncludingTrailingWhitespace && text.TextTrimming == TextTrimming.None,
+                    "Each API amount reserves its full text width, including large and negative balances, at the narrowest window size");
+            }
+        }
+        finally
+        {
+            (balance, jevBalance, anthropicBalance) = (saved.balance, saved.jevBalance, saved.anthropicBalance);
+            Changed(nameof(BalanceLabel)); JevBalanceChanged(); AnthropicBalanceChanged();
+            await Dispatcher.InvokeAsync(() => { }, System.Windows.Threading.DispatcherPriority.ContextIdle);
+            SizeApiBalances();
+            Width = Math.Max(saved.Width, MinWidth); UpdateLayout();
+        }
     }
     public SettingsWindow CreateSettingsWindow()
     {
@@ -46,7 +99,7 @@ public partial class MainWindow
         var previous = settings.Language; settings.Language = language == "sv" ? "sv" : "en";
         if (Save()) return true;
         settings.Language = previous; return false;
-    }, SetBrowserAddress, mode => WebServiceOpener.CanUseAddress(groupCache.Values.SelectMany(group => group.Entries).ToArray(), mode)), preview) { Owner = this };
+    }, SetBrowserAddress, mode => WebServiceOpener.CanUseAddress(groupCache.Values.SelectMany(group => group.Entries).ToArray(), mode), ManageProjectFolders), preview) { Owner = this };
         dialog.ApplyAppearance(settings.Appearance, material.Enabled);
         return dialog;
     }
@@ -81,6 +134,7 @@ public partial class MainWindow
                     "Hiding sections preserves account opt-in and received quota data");
             }
             SetDashboardVisibility(new()); UpdateLayout();
+            await VerifyBalanceWidths(check);
             foreach (var button in new[] { BalanceButton, JevBalanceButton, AnthropicBalanceButton, CompactCodexUsage, CompactClaudeUsage })
             {
                 button.ApplyTemplate();

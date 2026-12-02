@@ -26,6 +26,9 @@ internal sealed class ThemedMenu : Window, IDisposable
     public bool IsOpen { get => IsVisible; set { if (value) Open(); else Hide(); } }
     internal AppearanceSettings Appearance => material.Appearance;
     internal int NativeApplyCount => material.NativeApplyCount;
+    internal Rect PreparedBounds { get; private set; }
+    internal bool PreparedWhileHidden { get; private set; }
+    internal Rect ShownBounds { get; private set; }
     internal void VerifyMaterial(Action<bool, string> check) => material.VerifyModernBlur((ok, name) => check(ok, "Menu: " + name));
 
     public ThemedMenu(MainWindow host, bool preview)
@@ -35,7 +38,7 @@ internal sealed class ThemedMenu : Window, IDisposable
         ShowInTaskbar = false; SizeToContent = SizeToContent.WidthAndHeight; MinWidth = 210; Topmost = true;
         WindowStartupLocation = WindowStartupLocation.Manual;
         WindowChrome.SetWindowChrome(this, new WindowChrome { CaptionHeight = 0, ResizeBorderThickness = new Thickness(0), CornerRadius = new CornerRadius(8), GlassFrameThickness = new Thickness(0), UseAeroCaptionButtons = false });
-        menu = new Menu { IsMainMenu = false, FontSize = 11, Foreground = (Brush)host.FindResource("TextBrush"),
+        menu = new Menu { IsMainMenu = false, FontSize = 11, FontFamily = host.FontFamily, Foreground = (Brush)host.FindResource("TextBrush"),
             Template = (ControlTemplate)host.FindResource("ThemedMenuItemsTemplate"), ItemsPanel = (ItemsPanelTemplate)host.FindResource("VerticalMenuItems") };
         surface = new Border { CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(1), Padding = new Thickness(5), Child = menu };
         Content = surface;
@@ -44,6 +47,7 @@ internal sealed class ThemedMenu : Window, IDisposable
         Deactivated += (_, _) => { if (!disposed) Hide(); };
         PreviewKeyDown += Navigate;
         Closed += (_, _) => disposed = true;
+        if (preview) SourceInitialized += (_, _) => HwndSource.FromHwnd(new WindowInteropHelper(this).Handle)?.AddHook(ObserveShow);
     }
     internal void ApplyAppearance(AppearanceSettings appearance, bool enabled)
     {
@@ -64,13 +68,31 @@ internal sealed class ThemedMenu : Window, IDisposable
         Left = host.Left; Top = host.Top;
         ShowActivated = !offscreen;
         Opened?.Invoke(this, EventArgs.Empty);
+        // Create and size the HWND while hidden. Showing at the host's origin and moving
+        // afterwards exposes a misplaced first frame when DWM renders the menu.
+        var handle = new WindowInteropHelper(this).EnsureHandle();
+        PreparePlacement(handle, offscreen);
         Show(); UpdateLayout();
         if (!offscreen)
         {
-            Place(); Activate(); menu.Items.OfType<MenuItem>().FirstOrDefault(item => item.IsEnabled)?.Focus();
+            Activate(); menu.Items.OfType<MenuItem>().FirstOrDefault(item => item.IsEnabled)?.Focus();
         }
     }
-    private void Place()
+    private void PreparePlacement(IntPtr handle, bool offscreen)
+    {
+        // Moving to a monitor with another scale can change the HWND's DPI. Both
+        // passes happen before Show, including the first time this menu opens.
+        for (var pass = 0; pass < 2; pass++)
+        {
+            surface.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            var size = new Size(Math.Max(MinWidth, surface.DesiredSize.Width), Math.Max(MinHeight, surface.DesiredSize.Height));
+            var dpi = GetDpiForWindow(handle);
+            Place(handle, size, dpi == 0 ? 1 : dpi / 96d, offscreen);
+            if (GetDpiForWindow(handle) == dpi) break;
+        }
+        PreparedWhileHidden = !IsVisible;
+    }
+    private void Place(IntPtr handle, Size size, double scale, bool offscreen)
     {
         Point anchor;
         if (Placement == PlacementMode.MousePoint)
@@ -83,16 +105,32 @@ internal sealed class ThemedMenu : Window, IDisposable
             var target = PlacementTarget ?? host;
             anchor = target.PointToScreen(new Point(AlignToLeft ? 0 : target.ActualWidth, target.ActualHeight));
         }
-        var dpi = VisualTreeHelper.GetDpi(this);
-        int width = (int)Math.Ceiling(ActualWidth * dpi.DpiScaleX), height = (int)Math.Ceiling(ActualHeight * dpi.DpiScaleY);
+        int width = (int)Math.Ceiling(size.Width * scale), height = (int)Math.Ceiling(size.Height * scale);
         var point = new NativePoint { X = (int)anchor.X, Y = (int)anchor.Y };
         var monitor = new MonitorInfo { Size = Marshal.SizeOf<MonitorInfo>() };
         if (!GetMonitorInfo(MonitorFromPoint(point, 2), ref monitor)) return;
         var x = Placement == PlacementMode.MousePoint || AlignToLeft ? point.X : point.X - width;
         var y = point.Y;
-        x = Math.Clamp(x, monitor.Work.Left, Math.Max(monitor.Work.Left, monitor.Work.Right - width));
-        y = Math.Clamp(y, monitor.Work.Top, Math.Max(monitor.Work.Top, monitor.Work.Bottom - height));
-        SetWindowPos(new WindowInteropHelper(this).Handle, IntPtr.Zero, x, y, 0, 0, 0x0015); // size/z-order/activation unchanged
+        if (!offscreen)
+        {
+            x = Math.Clamp(x, monitor.Work.Left, Math.Max(monitor.Work.Left, monitor.Work.Right - width));
+            y = Math.Clamp(y, monitor.Work.Top, Math.Max(monitor.Work.Top, monitor.Work.Bottom - height));
+        }
+        PreparedBounds = new Rect(x, y, width, height);
+        SetWindowPos(handle, IntPtr.Zero, x, y, width, height, 0x0014); // keep z-order and activation; still hidden
+    }
+    internal Rect NativeBounds
+    {
+        get
+        {
+            GetWindowRect(new WindowInteropHelper(this).Handle, out var bounds);
+            return new Rect(bounds.Left, bounds.Top, bounds.Right - bounds.Left, bounds.Bottom - bounds.Top);
+        }
+    }
+    private IntPtr ObserveShow(IntPtr window, int message, IntPtr wParam, IntPtr lParam, ref bool handled)
+    {
+        if (message == 0x0018 && wParam != IntPtr.Zero) ShownBounds = NativeBounds; // WM_SHOWWINDOW
+        return IntPtr.Zero;
     }
     private void Navigate(object sender, KeyEventArgs e)
     {
@@ -111,6 +149,8 @@ internal sealed class ThemedMenu : Window, IDisposable
     [StructLayout(LayoutKind.Sequential)] private struct MonitorInfo { public int Size; public NativeRect Monitor, Work; public uint Flags; }
     [DllImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static extern bool GetCursorPos(out NativePoint point);
     [DllImport("user32.dll")] private static extern IntPtr MonitorFromPoint(NativePoint point, uint flags);
+    [DllImport("user32.dll")] private static extern uint GetDpiForWindow(IntPtr window);
+    [DllImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static extern bool GetWindowRect(IntPtr window, out NativeRect bounds);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] [return: MarshalAs(UnmanagedType.Bool)] private static extern bool GetMonitorInfo(IntPtr monitor, ref MonitorInfo info);
     [DllImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static extern bool SetWindowPos(IntPtr window, IntPtr after, int x, int y, int width, int height, uint flags);
 }

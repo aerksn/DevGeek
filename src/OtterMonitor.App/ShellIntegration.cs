@@ -55,9 +55,11 @@ public partial class MainWindow
         var menu = new ContextMenu { Template = (ControlTemplate)FindResource("AppearanceMenuTemplate"), FontSize = 11, Foreground = (Brush)FindResource("TextBrush") };
         var toggle = new MenuItem(); toggle.Click += (_, _) => { if (IsVisible) Hide(); else ShowFromTray(); };
         var add = new MenuItem { Header = UiText.T("Ny snabbstart…") }; add.Click += (_, _) => { ShowFromTray(); Add_Click(this, new()); };
+        var commands = new MenuItem { Header = UiText.T("Prata med Otter") };
+        commands.Click += (_, _) => OpenCommandsFromTray();
         var exit = new MenuItem { Header = UiText.T("Avsluta Otter Monitor") }; exit.Click += (_, _) => ExitApplication();
-        foreach (var item in new[] { toggle, add, exit }) { item.Style = (Style)FindResource("AppearanceMenuItem"); menu.Items.Add(item); }
-        menu.Items.Insert(2, new Separator { Style = (Style)FindResource("MenuSeparator") });
+        foreach (var item in new[] { toggle, commands, add, exit }) { item.Style = (Style)FindResource("AppearanceMenuItem"); menu.Items.Add(item); }
+        menu.Items.Insert(3, new Separator { Style = (Style)FindResource("MenuSeparator") });
         return menu;
     }
 
@@ -179,7 +181,8 @@ public partial class MainWindow
 
     private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
     {
-        if (e.Key == Key.F && Keyboard.Modifiers == ModifierKeys.Control) { e.Handled = true; OpenFilter(); FilterBox.SelectAll(); }
+        if (e.Key == Key.Escape && ChatHost.Visibility == Visibility.Visible) { e.Handled = true; CloseChat(); }
+        else if (e.Key == Key.F && Keyboard.Modifiers == ModifierKeys.Control) { e.Handled = true; OpenFilter(); FilterBox.SelectAll(); }
         else if (e.Key == Key.Escape && FilterActive && e.OriginalSource is not TextBox) { e.Handled = true; CloseFilter(); }
     }
 

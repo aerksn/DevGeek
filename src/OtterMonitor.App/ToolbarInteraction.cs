@@ -9,6 +9,14 @@ public partial class MainWindow
 {
     private Point? toolbarPress;
 
+    private void AttachHeaderDrag(FrameworkElement header)
+    {
+        header.PreviewMouseLeftButtonDown += Toolbar_MouseDown;
+        header.PreviewMouseMove += Toolbar_MouseMove;
+        header.PreviewMouseLeftButtonUp += Toolbar_MouseUp;
+        header.LostMouseCapture += Toolbar_LostMouseCapture;
+    }
+
     private void Toolbar_MouseDown(object sender, MouseButtonEventArgs e)
     {
         var source = e.OriginalSource as DependencyObject;
@@ -18,12 +26,13 @@ public partial class MainWindow
         toolbarPress = e.GetPosition(this);
         // Buttons capture themselves on mouse-down. Capture empty space as well so
         // a drag can continue when the pointer leaves the header.
-        while (source is not null && !ReferenceEquals(source, Toolbar))
+        var header = (FrameworkElement)sender;
+        while (source is not null && !ReferenceEquals(source, header))
         {
             if (source is ButtonBase) return;
             source = source is Visual ? VisualTreeHelper.GetParent(source) : LogicalTreeHelper.GetParent(source);
         }
-        Toolbar.CaptureMouse();
+        header.CaptureMouse();
     }
 
     private void Toolbar_MouseMove(object sender, MouseEventArgs e)
@@ -48,10 +57,36 @@ public partial class MainWindow
     private void Toolbar_MouseUp(object sender, MouseButtonEventArgs e)
     {
         toolbarPress = null;
-        if (Toolbar.IsMouseCaptured) Toolbar.ReleaseMouseCapture();
+        if (sender is FrameworkElement { IsMouseCaptured: true } header) header.ReleaseMouseCapture();
     }
 
     private void Toolbar_LostMouseCapture(object sender, MouseEventArgs e) => toolbarPress = null;
+
+    private void VerifyChatHeaderDrag(FrameworkElement header, Action<bool, string> check)
+    {
+        var moved = 0;
+        var targets = new[] { header }.Concat(RowVisuals<System.Windows.Controls.Button>(header)).ToArray();
+        foreach (var target in targets)
+        {
+            target.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left) { RoutedEvent = Mouse.PreviewMouseDownEvent });
+            var origin = toolbarPress;
+            if (ReferenceEquals(target, header))
+            {
+                check(header.IsMouseCaptured, "The empty chat header captures the pointer for window dragging");
+                // A synthetic press does not hold the physical mouse button. Capture
+                // can synchronize a released-button move before the test continues.
+                origin ??= new Point();
+                toolbarPress = origin;
+            }
+            check(origin is not null && !ContinueToolbarDrag(origin.Value, MouseButtonState.Pressed, () => moved++),
+                "The chat header preserves a click until the pointer moves beyond the drag threshold");
+            toolbarPress = origin;
+            check(ContinueToolbarDrag(origin.GetValueOrDefault() + new Vector(SystemParameters.MinimumHorizontalDragDistance + 2, 0),
+                    MouseButtonState.Pressed, () => moved++) && Mouse.Captured is null && toolbarPress is null,
+                "Dragging the chat header or either header button moves the whole window and cancels its click");
+        }
+        check(moved == targets.Length, "The chat title and all header buttons support window dragging");
+    }
 
     private void VerifyToolbarDrag(Action<bool, string> check)
     {

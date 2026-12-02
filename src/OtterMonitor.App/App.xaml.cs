@@ -13,6 +13,27 @@ public partial class App : Application
     protected override async void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+        if (e.Args.Contains("--verify-service-chat"))
+        {
+            ShutdownMode = ShutdownMode.OnExplicitShutdown;
+            var reportIndex = Array.IndexOf(e.Args, "--report");
+            var requestsIndex = Array.IndexOf(e.Args, "--requests");
+            if (reportIndex < 0 || requestsIndex < 0 || reportIndex + 1 >= e.Args.Length || requestsIndex + 1 >= e.Args.Length) { Shutdown(2); return; }
+            try
+            {
+                var matchStore = new SettingsStore(DataDirectory.Default);
+                var matchSettings = matchStore.Load();
+                var rootIndex = Array.IndexOf(e.Args, "--project-root");
+                if (rootIndex >= 0 && rootIndex + 1 < e.Args.Length) matchSettings.ProjectRoots = ServiceChatScope.NormalizeRoots([e.Args[rootIndex + 1]]);
+                var matchWindow = new MainWindow(matchStore, matchSettings, preview: true);
+                var requests = File.ReadAllLines(e.Args[requestsIndex + 1]).Where(text => !string.IsNullOrWhiteSpace(text));
+                var model = e.Args.Contains("--luna") ? ServiceModel.Luna : ServiceModel.Jev;
+                File.WriteAllText(e.Args[reportIndex + 1], await matchWindow.VerifyServiceMatchesAsync(requests, model, includeDocker: !e.Args.Contains("--projects-only")));
+                Shutdown(0);
+            }
+            catch (Exception ex) { File.WriteAllText(e.Args[reportIndex + 1], ex.Message); Shutdown(1); }
+            return;
+        }
         if (e.Args.Contains("--read-anthropic-balance") || e.Args.Contains("--read-openai-balance") || e.Args.Contains("--read-jev-balance"))
         {
             ShutdownMode = ShutdownMode.OnExplicitShutdown;
@@ -158,6 +179,8 @@ public partial class App : Application
                 if (reportIndex >= 0 && reportIndex + 1 < e.Args.Length) File.WriteAllText(e.Args[reportIndex + 1], report);
             }
             Window renderedWindow = main;
+            if (e.Args.Contains("--chat-example")) main.LoadServiceChatExample();
+            if (e.Args.Contains("--folder-guide")) main.LoadFolderGuidePreview();
             if (e.Args.Contains("--log-example"))
             {
                 var log = LogWindow.ForText("Auroraidentity-Land", @"bun run dev   ·   C:\repos\aurora\auroraidentity_land", () => LogWindow.ExampleText);

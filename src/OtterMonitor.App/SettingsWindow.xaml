@@ -66,6 +66,13 @@
             <TextBlock Text="{local:Loc 'Dolda delar kan visas igen här. Dina kontokopplingar och inloggningar behålls.'}" FontSize="10" TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" Margin="1,12,1,0" LineHeight="16" />
           </StackPanel>
           <StackPanel x:Name="GeneralPanel" Visibility="Collapsed">
+            <Border Style="{StaticResource SettingsCard}" Margin="0,0,0,18">
+              <StackPanel>
+                <TextBlock Text="{local:Loc 'Projektmappar'}" FontSize="13" FontWeight="SemiBold" />
+                <TextBlock x:Name="ProjectFoldersSummary" FontSize="10.5" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" Margin="0,5,0,9" />
+                <Button x:Name="ManageFoldersButton" Content="{local:Loc 'Hantera projektmappar…'}" Click="ProjectFolders_Click" Style="{StaticResource QuietButton}" HorizontalAlignment="Left" Padding="10,6" />
+              </StackPanel>
+            </Border>
             <TextBlock Text="{local:Loc 'Språk'}" FontSize="13" FontWeight="SemiBold" />
             <TextBlock Text="{local:Loc 'Välj språk för appens gränssnitt.'}" Style="{StaticResource Muted}" Margin="0,5,0,10" />
             <WrapPanel Margin="0,0,0,18">

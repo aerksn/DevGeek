@@ -16,10 +16,22 @@ public sealed class SettingsStore(string directory)
             throw new InvalidDataException(UiText.T("Inställningsfilen har ett ogiltigt format eller en nyare version."));
         settings.Appearance = (settings.Appearance ?? new()).Normalize();
         settings.Visibility ??= new();
+        settings.ProjectRoots = ServiceChatScope.NormalizeRoots(settings.ProjectRoots ?? []);
+        settings.CommandAliases = (settings.CommandAliases ?? []).Where(alias => alias is not null && !string.IsNullOrWhiteSpace(alias.Name) && !string.IsNullOrWhiteSpace(alias.Directory)).ToList();
+        if (!Enum.IsDefined(settings.ServiceChatModel)) settings.ServiceChatModel = ServiceModel.Jev;
+        settings.ServiceChatHistory = (settings.ServiceChatHistory ?? []).Where(message => message is not null && message.Text is not null
+            && (message.Actions is null || message.Actions.All(action => action is not null && Enum.IsDefined(action.Action)))).TakeLast(30).ToList();
+        settings.CommandApprovals = (settings.CommandApprovals ?? []).Where(approval => approval is not null && !string.IsNullOrWhiteSpace(approval.Request)
+            && approval.Target is { CanAutoStart: true } target && IsCommandTarget(target)).ToList();
+        settings.CommandHistory = (settings.CommandHistory ?? []).Where(entry => entry is not null && entry.Id != Guid.Empty && !string.IsNullOrWhiteSpace(entry.Request)
+            && Enum.IsDefined(entry.Status) && (entry.Target is null || IsCommandTarget(entry.Target))).DistinctBy(entry => entry.Id).Take(20).ToList();
         settings.Language = settings.Language == "sv" ? "sv" : "en";
         if (!Enum.IsDefined(settings.BrowserAddress)) settings.BrowserAddress = BrowserAddressMode.Localhost;
         return settings;
     }
+
+    private static bool IsCommandTarget(CommandTarget target) => !string.IsNullOrWhiteSpace(target.Project) && !string.IsNullOrWhiteSpace(target.Directory)
+        && !string.IsNullOrWhiteSpace(target.Script) && !string.IsNullOrWhiteSpace(target.Command);
 
     public void Save(Settings settings)
     {

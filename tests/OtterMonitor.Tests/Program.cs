@@ -6,6 +6,19 @@ using OtterMonitor.Core;
 
 UiText.SetLanguage("sv"); // Preserve the original Swedish behavioral assertions.
 
+if (args.FirstOrDefault() == "--fixture-heartbeat")
+{
+    var listener = new TcpListener(IPAddress.Loopback, 0); listener.Start();
+    var port = ((IPEndPoint)listener.LocalEndpoint).Port;
+    while (true)
+    {
+        var temporary = args[1] + ".tmp";
+        File.WriteAllText(temporary, JsonSerializer.Serialize(new ServiceChatTests.Heartbeat(port, Stopwatch.GetTimestamp())));
+        File.Move(temporary, args[1], overwrite: true);
+        await Task.Delay(25);
+    }
+}
+
 if (args.FirstOrDefault() == "app-server" && Environment.GetEnvironmentVariable("OTTERMONITOR_CODEX_FIXTURE") is { } quotaFixture)
 {
     var init = JsonDocument.Parse((await Console.In.ReadLineAsync())!);
@@ -583,6 +596,8 @@ await AssistantUsageTests.Run(root, Test, Check);
 await AppearanceTests.Run(root, Test, Check);
 await ShellTests.Run(root, Test, Check);
 await ProjectScannerTests.Run(root, Test, Check);
+await CommandTests.Run(root, Test, Check);
+await ServiceChatTests.Run(root, Test, Check);
 var report = $"{passed.Count} passed, {failures.Count} failed\n" + string.Join("\n", passed.Select(p => "PASS " + p)) + "\n" + string.Join("\n", failures);
 File.WriteAllText(Path.Combine(root, "test-report.txt"), report);
 Console.WriteLine($"\n{passed.Count} passed, {failures.Count} failed");

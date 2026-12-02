@@ -8,7 +8,7 @@ namespace OtterMonitor.App;
 
 internal sealed record SettingsActions(Func<DashboardVisibility, bool> Visibility, Func<string?, bool> Editor,
     Func<bool, bool, bool> General, Func<AppearanceSettings, bool> Appearance, Action<SettingsWindow> Customize, Func<string, bool>? Language = null,
-    Func<BrowserAddressMode, bool>? BrowserAddress = null, Func<BrowserAddressMode, bool>? CanUseBrowserAddress = null);
+    Func<BrowserAddressMode, bool>? BrowserAddress = null, Func<BrowserAddressMode, bool>? CanUseBrowserAddress = null, Action? ProjectFolders = null);
 
 public partial class SettingsWindow : Window
 {
@@ -108,10 +108,23 @@ public partial class SettingsWindow : Window
     {
         var previous = ready; ready = false;
         NotificationsToggle.IsChecked = notifications; TrayToggle.IsChecked = closeToTray;
+        ProjectFoldersSummary.Text = (settings.ProjectRoots?.Count ?? 0) switch
+        {
+            0 => UiText.T("Välj mapparna där Otter ska leta efter dina projekt."),
+            1 => UiText.T("En projektmapp ansluten."),
+            var count => UiText.F("{0} projektmappar anslutna.", count)
+        };
+        ManageFoldersButton.IsEnabled = actions.ProjectFolders is not null;
         EnglishLanguage.IsChecked = settings.Language != "sv"; SwedishLanguage.IsChecked = settings.Language == "sv";
         foreach (var choice in EditorChoices.Children.OfType<RadioButton>()) choice.IsChecked = (string)choice.Tag == (editorId ?? "");
         foreach (var choice in BrowserAddressChoices.Children.OfType<RadioButton>()) choice.IsChecked = (BrowserAddressMode)choice.Tag == browserAddress;
         ready = previous;
+    }
+
+    private void ProjectFolders_Click(object sender, RoutedEventArgs e)
+    {
+        Close();
+        Dispatcher.BeginInvoke(() => actions.ProjectFolders?.Invoke());
     }
     private void SyncAppearance()
     {

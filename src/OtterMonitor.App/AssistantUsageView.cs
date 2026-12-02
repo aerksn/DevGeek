@@ -233,7 +233,14 @@ public partial class MainWindow
                     check(Math.Abs(CompactCodexUsage.TranslatePoint(new Point(0, 0), this).Y - CompactClaudeUsage.TranslatePoint(new Point(0, 0), this).Y) <= 1
                         && CompactUsageBar.ActualHeight == 27 && Grid.GetColumn(CompactCodexUsage) == 0 && Grid.GetColumn(CompactClaudeUsage) == 2,
                         "Codex and Claude share one 27-pixel footer row on opposite sides of the divider");
-                    SizeToContent = SizeToContent.Manual; Width = 720; Height = MaxHeight; UpdateLayout();
+                    check(buttons.All(button =>
+                    {
+                        var origin = button.TranslatePoint(new Point(), CompactUsageBar);
+                        var text = RowVisuals<TextBlock>(button).First();
+                        return origin.Y >= 2 && origin.Y + button.ActualHeight <= CompactUsageBar.ActualHeight - 2
+                            && text.TranslatePoint(new Point(), button).Y >= 3;
+                    }), "Quota hover surfaces have outer spacing and vertical padding around their text");
+                    SizeToContent = SizeToContent.Manual; Width = 720; Height = 820; UpdateLayout();
                     var footerY = UsageSection.TranslatePoint(new Point(0, 0), this).Y;
                     check(Math.Abs(UsageSection.TranslatePoint(new Point(0, UsageSection.ActualHeight), this).Y - (ActualHeight - 2)) <= 1,
                         "Compact usage footer stays at the bottom when the window is manually resized");

@@ -259,6 +259,10 @@ public sealed class LogWindow : Window
             new("\uE71A", UiText.T("Stoppa"), UiText.T("Stoppa kommandot och alla processer det startade"), () => _ = stop(entry), () => entry.IsRunning && !entry.IsBusy, Danger: true),
         ]);
 
+    internal static LogWindow ForCommandRun(CommandTarget target, string path, string status) =>
+        new(target.Project, target.Command + "   ·   " + target.Directory, TimeSpan.FromSeconds(2), () =>
+            Task.FromResult(new LogSnapshot(LaunchSession.ReadLog(path), status, ServiceTone.Neutral, path, Path.GetFileName(path))));
+
     public static LogWindow ForContainer(PortEntry container) => new(container.Name, "docker logs " + container.ContainerId, TimeSpan.FromSeconds(2), async () =>
         new LogSnapshot(await DockerService.LogsAsync(container), "Container", ServiceTone.Good, null, "docker logs · senaste 400 raderna, stdout och stderr i tidsordning"));
 

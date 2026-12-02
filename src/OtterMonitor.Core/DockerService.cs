@@ -5,7 +5,16 @@ using System.Text.RegularExpressions;
 
 namespace OtterMonitor.Core;
 
-public sealed record DockerSnapshot(List<PortEntry> Ports, int ContainerCount, string Status, IReadOnlyDictionary<string, ResourceReading>? Resources = null);
+public sealed record DockerSnapshot(List<PortEntry> Ports, int ContainerCount, string Status, IReadOnlyDictionary<string, ResourceReading>? Resources = null)
+{
+    public IReadOnlyList<DockerContainer> Containers { get; init; } = [];
+}
+
+public sealed record DockerContainer(string Id, string Name, string Endpoint, bool Running, bool Paused, string? Directory, IReadOnlyList<PortEntry> Ports)
+{
+    // Container control APIs use identity and endpoint even when the container has no published host port.
+    public PortEntry ControlEntry => Ports.FirstOrDefault() ?? new(0, "", 0, Name, "Docker", null, ContainerId: Id, DockerEndpoint: Endpoint);
+}
 
 public sealed class DockerService
 {
@@ -15,14 +24,16 @@ public sealed class DockerService
         {
             var endpoint = await ResolveLocalEndpointAsync();
             if (endpoint is null) return new([], 0, UiText.T("Docker · fjärranslutning hoppas över"));
-            var ids = (await RunAsync(["--host", endpoint, "ps", "--quiet", "--no-trunc"], 5)).Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries);
+            var ids = (await RunAsync(["--host", endpoint, "ps", "--all", "--quiet", "--no-trunc"], 5)).Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries);
             if (ids.Length == 0) return new([], 0, "Docker · 0 containrar");
             var json = await RunAsync(["--host", endpoint, "container", "inspect", .. ids], 6);
             var ports = ParseInspect(json, endpoint);
+            var containers = ParseContainers(json, endpoint);
             Dictionary<string, ResourceReading>? resources = null;
             try { resources = await ReadStatsAsync(ports); }
             catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or TimeoutException or InvalidOperationException or JsonException or IOException) { }
-            return new(ports, ids.Length, $"Docker · {ids.Length} containrar", resources);
+            var running = containers.Count(container => container.Running);
+            return new(ports, running, $"Docker · {running} containrar", resources) { Containers = containers };
         }
         catch (System.ComponentModel.Win32Exception) { return new([], 0, "Docker · saknas"); }
         catch (TimeoutException) { return new([], 0, UiText.T("Docker · svarar inte")); }
@@ -32,6 +43,24 @@ public sealed class DockerService
     public static bool IsLocalEndpoint(string endpoint) =>
         endpoint.StartsWith("npipe://./pipe/", StringComparison.OrdinalIgnoreCase) ||
         endpoint.StartsWith("npipe:////./pipe/", StringComparison.OrdinalIgnoreCase);
+
+    public static List<DockerContainer> ParseContainers(string json, string endpoint)
+    {
+        if (!IsLocalEndpoint(endpoint)) throw new InvalidOperationException(UiText.T("Ingen lokal Docker-container är vald."));
+        var ports = ParseInspect(json, endpoint).ToLookup(port => port.ContainerId);
+        using var document = JsonDocument.Parse(json);
+        return document.RootElement.EnumerateArray().Select(container =>
+        {
+            var id = container.GetProperty("Id").GetString()!;
+            var state = container.GetProperty("State");
+            var directory = container.TryGetProperty("Config", out var config) && config.ValueKind == JsonValueKind.Object && config.TryGetProperty("Labels", out var labels)
+                && labels.ValueKind == JsonValueKind.Object && labels.TryGetProperty("com.docker.compose.project.working_dir", out var path)
+                ? path.GetString() : null;
+            return new DockerContainer(id, (container.GetProperty("Name").GetString() ?? id).TrimStart('/'), endpoint,
+                state.GetProperty("Running").GetBoolean(), state.TryGetProperty("Paused", out var paused) && paused.ValueKind == JsonValueKind.True,
+                directory, ports[id].ToArray());
+        }).ToList();
+    }
 
     private static async Task<string?> ResolveLocalEndpointAsync()
     {
@@ -121,10 +150,24 @@ public sealed class DockerService
         await RunAsync(["--host", entry.DockerEndpoint, "stop", "--time", "10", entry.ContainerId!], 18);
     }
 
+    public static async Task StartAsync(PortEntry entry)
+    {
+        if (!entry.IsDocker || string.IsNullOrWhiteSpace(entry.ContainerId) || entry.DockerEndpoint is null || !IsLocalEndpoint(entry.DockerEndpoint))
+            throw new InvalidOperationException(UiText.T("Ingen lokal Docker-container är vald."));
+        await RunAsync(["--host", entry.DockerEndpoint, "container", "start", entry.ContainerId], 15);
+    }
+
     public static async Task RestartAsync(PortEntry entry)
     {
         if (!entry.IsDocker || string.IsNullOrWhiteSpace(entry.ContainerId) || entry.DockerEndpoint is null || !IsLocalEndpoint(entry.DockerEndpoint)) throw new InvalidOperationException(UiText.T("Ingen lokal Docker-container är vald."));
         await RunAsync(["--host", entry.DockerEndpoint, "container", "restart", "--timeout", "10", entry.ContainerId], 30);
+    }
+
+    public static async Task SetPausedAsync(PortEntry entry, bool paused)
+    {
+        if (!entry.IsDocker || string.IsNullOrWhiteSpace(entry.ContainerId) || entry.DockerEndpoint is null || !IsLocalEndpoint(entry.DockerEndpoint))
+            throw new InvalidOperationException(UiText.T("Ingen lokal Docker-container är vald."));
+        await RunAsync(["--host", entry.DockerEndpoint, "container", paused ? "pause" : "unpause", entry.ContainerId], 10);
     }
 
     public static async Task<string> LogsAsync(PortEntry entry, int tail = 400)

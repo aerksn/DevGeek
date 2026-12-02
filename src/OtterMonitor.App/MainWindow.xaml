@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<Window x:Class="OtterMonitor.App.MainWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:local="clr-namespace:OtterMonitor.App" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:core="clr-namespace:OtterMonitor.Core;assembly=OtterMonitor.Core" xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework" Title="Otter Monitor" Width="360" Height="196" MinWidth="300" MinHeight="196" MaxHeight="342" WindowStartupLocation="CenterScreen" WindowStyle="None" ResizeMode="CanResize" UseLayoutRounding="True" Style="{StaticResource {x:Type Window}}" PreviewTextInput="Window_PreviewTextInput" PreviewKeyDown="Window_PreviewKeyDown">
+<Window x:Class="OtterMonitor.App.MainWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:local="clr-namespace:OtterMonitor.App" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:core="clr-namespace:OtterMonitor.Core;assembly=OtterMonitor.Core" xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework" Title="Otter Monitor" Width="360" Height="196" MinWidth="300" MinHeight="196" WindowStartupLocation="CenterScreen" WindowStyle="None" ResizeMode="CanResize" UseLayoutRounding="True" Style="{StaticResource {x:Type Window}}" PreviewTextInput="Window_PreviewTextInput" PreviewKeyDown="Window_PreviewKeyDown">
   <Window.Resources>
     <ControlTemplate x:Key="ThemedMenuItemsTemplate" TargetType="Menu"><ItemsPresenter KeyboardNavigation.DirectionalNavigation="Cycle" /></ControlTemplate>
     <ItemsPanelTemplate x:Key="VerticalMenuItems"><StackPanel /></ItemsPanelTemplate>
@@ -28,8 +28,8 @@
       </Grid>
     </DataTemplate>
     <Style x:Key="DenseStopButton" TargetType="Button" BasedOn="{StaticResource StopButton}">
-      <Setter Property="Width" Value="28" /><Setter Property="Height" Value="24" /><Setter Property="Padding" Value="6,3" />
-      <Setter Property="FontSize" Value="14" /><Setter Property="Foreground" Value="#DEC4D3" /><Setter Property="Background" Value="#14F3C2D7" /><Setter Property="BorderBrush" Value="#30F3C2D7" />
+      <Setter Property="Width" Value="30" /><Setter Property="Height" Value="30" /><Setter Property="Padding" Value="7" />
+      <Setter Property="FontSize" Value="14" /><Setter Property="Foreground" Value="{StaticResource MutedBrush}" /><Setter Property="Background" Value="Transparent" /><Setter Property="BorderBrush" Value="{StaticResource LineBrush}" />
       <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
         <Border x:Name="StopSurface" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" CornerRadius="7" Padding="{TemplateBinding Padding}">
           <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
@@ -76,7 +76,7 @@
     </Style>
     <Style x:Key="ApiBalanceAmount" TargetType="TextBlock">
       <Setter Property="FontSize" Value="10" /><Setter Property="Foreground" Value="{StaticResource AccentBrush}" />
-      <Setter Property="VerticalAlignment" Value="Center" /><Setter Property="TextTrimming" Value="CharacterEllipsis" />
+      <Setter Property="VerticalAlignment" Value="Center" /><Setter Property="TextTrimming" Value="None" />
       <Setter Property="IsHitTestVisible" Value="False" />
     </Style>
     <Style x:Key="RowActionButton" TargetType="Button">
@@ -143,7 +143,7 @@
     <DataTemplate x:Key="PortItemTemplate">
       <Border x:Name="Row" Style="{StaticResource PortRow}" Padding="10,9,4,7" PreviewMouseLeftButtonDown="PortRow_MouseDown" KeyDown="PortRow_KeyDown">
         <Grid>
-          <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition Width="38" /></Grid.ColumnDefinitions>
+          <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition Width="42" /></Grid.ColumnDefinitions>
           <!-- A faint tint marks a failing service; rows never reorder under the cursor. -->
           <Rectangle x:Name="ToneWash" Grid.ColumnSpan="2" Margin="-10,-9,-4,-7" Fill="Transparent" IsHitTestVisible="False" />
           <StackPanel VerticalAlignment="Center">
@@ -152,13 +152,13 @@
               <ContentControl Content="{Binding}" ContentTemplate="{StaticResource ServiceIconTemplate}" HorizontalAlignment="Left" />
               <DockPanel Grid.Column="1">
                 <TextBlock x:Name="LaunchMark" DockPanel.Dock="Right" Text="&#xE945;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="10" Foreground="{StaticResource AccentStrongBrush}" Margin="6,1,0,0" VerticalAlignment="Center" Visibility="{Binding IsLaunch, Converter={StaticResource Visible}}" ToolTip="{Binding LaunchHint}" AutomationProperties.Name="{Binding LaunchHint}" />
-                <TextBlock x:Name="RowName" Text="{Binding Name}" FontSize="11" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                <TextBlock x:Name="RowName" Text="{Binding Name}" FontSize="11.5" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
               </DockPanel>
               <TextBlock x:Name="RowPorts" Grid.Column="2" Text="{Binding InlinePorts}" FontFamily="Cascadia Mono,Consolas" FontSize="10.5" Foreground="{StaticResource AccentBrush}" MaxWidth="166" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="10,0,0,0" ToolTip="{Binding PortSummary}" />
             </Grid>
             <Grid Margin="22,2,0,0" Height="16">
               <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-              <TextBlock x:Name="RowResources" Text="{Binding ResourceSummary}" FontSize="10" Foreground="{StaticResource MutedBrush}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+              <TextBlock x:Name="RowResources" FontSize="10" Foreground="{StaticResource MutedBrush}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"><Run Text="{Binding StateLabel, Mode=OneWay}" /><Run Text="  ·  " /><Run Text="{Binding ResourceSummary, Mode=OneWay}" /></TextBlock>
               <StackPanel x:Name="RowActions" Orientation="Horizontal" Visibility="Collapsed" Margin="-4,0,0,0" VerticalAlignment="Center">
                 <Button Style="{StaticResource RowActionButton}" Content="&#xE774;" Click="Browse_Click" Visibility="{Binding CanBrowse, Converter={StaticResource Visible}}" ToolTip="{local:Loc 'Öppna i webbläsaren'}" AutomationProperties.Name="{local:Loc 'Öppna i webbläsaren'}" />
                 <Button Style="{StaticResource RowActionButton}" Content="&#xE756;" Click="OpenTerminal_Click" ToolTip="{local:Loc 'Öppna terminal i projektmappen'}" AutomationProperties.Name="{local:Loc 'Öppna terminal i projektmappen'}" />
@@ -186,14 +186,14 @@
         <Grid>
           <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition Width="46" /></Grid.ColumnDefinitions>
           <Rectangle x:Name="ToneWash" Grid.ColumnSpan="2" Margin="-10,-9,-4,-7" Fill="Transparent" IsHitTestVisible="False" />
-          <StackPanel x:Name="LaunchBody" VerticalAlignment="Center" Opacity="0.62">
+          <StackPanel x:Name="LaunchBody" VerticalAlignment="Center">
             <Grid>
               <Grid.ColumnDefinitions><ColumnDefinition Width="22" /><ColumnDefinition /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
               <TextBlock Text="&#xE945;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="11" Foreground="{StaticResource AccentStrongBrush}" VerticalAlignment="Center" ToolTip="{local:Loc 'Snabbstart'}" />
-              <TextBlock x:Name="LaunchName" Grid.Column="1" Text="{Binding Name}" FontSize="11" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+              <TextBlock x:Name="LaunchName" Grid.Column="1" Text="{Binding Name}" FontSize="11.5" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
               <TextBlock Grid.Column="2" Text="{Binding Command}" FontFamily="Cascadia Mono,Consolas" FontSize="10" Foreground="{StaticResource MutedBrush}" MaxWidth="150" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="10,0,0,0" />
             </Grid>
-            <TextBlock x:Name="LaunchStatus" Margin="22,2,0,0" Height="16" Text="{Binding RowStatus}" FontSize="9" Foreground="{StaticResource MutedBrush}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+            <TextBlock x:Name="LaunchStatus" Margin="22,2,0,0" Height="16" Text="{Binding RowStatus}" FontSize="10" Foreground="{StaticResource MutedBrush}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
           </StackPanel>
           <Button x:Name="LaunchAction" Grid.Column="1" IsEnabled="{Binding CanAct}" Click="Launch_Click" Style="{StaticResource DenseLaunchButton}" Margin="6,0,4,0" ToolTip="{Binding ActionLabel}" AutomationProperties.Name="{Binding Name, StringFormat=Starta eller stoppa {0}}">
             <Grid>
@@ -209,7 +209,7 @@
       </DataTemplate.Triggers>
     </DataTemplate>
     <Style x:Key="DenseIconButton" TargetType="Button" BasedOn="{StaticResource IconButton}">
-      <Setter Property="Width" Value="22" /><Setter Property="Height" Value="22" /><Setter Property="FontSize" Value="11" />
+      <Setter Property="Width" Value="24" /><Setter Property="Height" Value="26" /><Setter Property="FontSize" Value="11" />
     </Style>
   </Window.Resources>
   <shell:WindowChrome.WindowChrome>
@@ -217,7 +217,9 @@
   </shell:WindowChrome.WindowChrome>
   <Border x:Name="MaterialSurface" CornerRadius="8" BorderBrush="{StaticResource LineBrush}" BorderThickness="1" Background="{StaticResource SurfaceBrush}">
     <Border BorderThickness="1" CornerRadius="7">
-      <Grid>
+      <Grid x:Name="ServiceShell">
+        <Grid.ColumnDefinitions><ColumnDefinition x:Name="MonitorColumn" /><ColumnDefinition x:Name="ChatDividerColumn" Width="0" /><ColumnDefinition x:Name="ChatColumn" Width="0" /></Grid.ColumnDefinitions>
+      <Grid x:Name="MonitorBody">
         <Grid.RowDefinitions>
           <RowDefinition x:Name="ToolbarRow" Height="36" />
           <RowDefinition Height="*" />
@@ -225,7 +227,7 @@
           <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
         <Grid x:Name="Toolbar" Background="Transparent" shell:WindowChrome.IsHitTestVisibleInChrome="True" PreviewMouseLeftButtonDown="Toolbar_MouseDown" PreviewMouseMove="Toolbar_MouseMove" PreviewMouseLeftButtonUp="Toolbar_MouseUp" LostMouseCapture="Toolbar_LostMouseCapture">
-          <Grid Margin="4,0,4,6">
+          <Grid x:Name="ToolbarContent" Margin="4,0,4,0">
           <Grid.ColumnDefinitions>
             <ColumnDefinition Width="Auto" />
             <ColumnDefinition />
@@ -261,7 +263,7 @@
                   <Grid Height="18" VerticalAlignment="Center">
                     <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                     <Border Width="16" Height="16" Margin="0,0,6,0" VerticalAlignment="Center"><Path x:Name="ClaudeLogo" Data="{StaticResource ClaudeMark}" Style="{StaticResource ApiBalanceIcon}" /></Border>
-                    <TextBlock Grid.Column="1" Text="{Binding AnthropicHeaderLabel}" Style="{StaticResource ApiBalanceAmount}" />
+                    <TextBlock x:Name="CompactAnthropicBalanceText" Grid.Column="1" Text="{Binding AnthropicHeaderLabel}" Style="{StaticResource ApiBalanceAmount}" />
                     <Ellipse x:Name="AnthropicStaleIndicator" Grid.Column="2" Style="{StaticResource BalanceStaleIndicator}" Visibility="{Binding AnthropicBalanceIsStale, Converter={StaticResource Visible}}" />
                   </Grid>
                 </Button>
@@ -278,8 +280,9 @@
               </DockPanel>
             </Border>
           </Grid>
-          <StackPanel Grid.Column="3" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" shell:WindowChrome.IsHitTestVisibleInChrome="True">
-            <Button x:Name="DropdownButton" Content="&#xE70D;" Click="Appearance_Click" Style="{StaticResource DenseIconButton}" Margin="0,0,2,0" ToolTip="{local:Loc 'Verktyg och inställningar'}" AutomationProperties.Name="{local:Loc 'Verktyg och inställningar'}" />
+          <StackPanel x:Name="ToolbarActions" Grid.Column="3" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" shell:WindowChrome.IsHitTestVisibleInChrome="True">
+            <Button x:Name="ChatToggle" Click="ChatToggle_Click" Style="{StaticResource DenseIconButton}" Margin="0,0,3,0" ToolTip="{local:Loc 'Prata med Otter'}" AutomationProperties.Name="{local:Loc 'Öppna tjänstechatten'}" Foreground="{StaticResource AccentBrush}"><Path Data="{StaticResource ChatBubbleGlyph}" Style="{StaticResource ActionGlyph}" /></Button>
+            <Button x:Name="DropdownButton" Content="&#xE713;" Click="Appearance_Click" Style="{StaticResource DenseIconButton}" Margin="0,0,2,0" ToolTip="{local:Loc 'Verktyg och inställningar'}" AutomationProperties.Name="{local:Loc 'Verktyg och inställningar'}" />
             <Button x:Name="MinimizeButton" Content="" Click="Minimize_Click" Style="{StaticResource DenseIconButton}" Margin="0,0,2,0" AutomationProperties.Name="{local:Loc 'Minimera'}" ToolTip="{local:Loc 'Minimera'}" />
             <Button x:Name="CloseButton" Content="" Click="Close_Click" Style="{StaticResource DenseIconButton}" AutomationProperties.Name="{local:Loc 'Stäng'}" ToolTip="{local:Loc 'Stäng'}" />
           </StackPanel>
@@ -287,8 +290,12 @@
         </Grid>
         <Border Background="{StaticResource LineBrush}" Height="1" VerticalAlignment="Bottom" IsHitTestVisible="False" />
         <Grid x:Name="DensePorts" Grid.Row="1">
-          <ScrollViewer x:Name="DenseScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" MinHeight="156" MaxHeight="302" Padding="0">
+          <ScrollViewer x:Name="DenseScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" MinHeight="156" MaxHeight="302" VerticalAlignment="Top" VerticalContentAlignment="Top" Padding="0">
             <StackPanel>
+              <DockPanel x:Name="ServiceListHeading" Visibility="Collapsed" Margin="12,10,12,6">
+                <TextBlock x:Name="ServiceListCount" DockPanel.Dock="Right" FontSize="10" Foreground="{StaticResource MutedBrush}" HorizontalAlignment="Right" />
+                <TextBlock Text="{local:Loc 'Tjänster'}" FontSize="10" Foreground="{StaticResource MutedBrush}" />
+              </DockPanel>
               <ItemsControl x:Name="DensePortList" ItemsSource="{Binding Ports}" ItemTemplate="{StaticResource PortItemTemplate}" Margin="0" Padding="0" />
               <!-- Quick starts without an open port: idle, failed, or running before their server listens. -->
               <ItemsControl x:Name="LaunchList" ItemsSource="{Binding LaunchRows}" ItemTemplate="{StaticResource LaunchItemTemplate}" Margin="0" Padding="0" />
@@ -314,9 +321,9 @@
           <Grid>
           <Grid x:Name="CompactUsageBar" Height="27" Visibility="Collapsed">
             <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition Width="12" /><ColumnDefinition /></Grid.ColumnDefinitions>
-            <Button x:Name="CompactCodexUsage" Grid.Column="0" DataContext="{Binding CodexUsageRow}" Content="{Binding}" ContentTemplate="{StaticResource CompactUsageTemplate}" Click="Usage_Click" Style="{StaticResource UsageButton}" Padding="8,0" ToolTip="{Binding Hint}" AutomationProperties.Name="{local:Loc 'Codex återstående kvot'}" />
+            <Button x:Name="CompactCodexUsage" Grid.Column="0" DataContext="{Binding CodexUsageRow}" Content="{Binding}" ContentTemplate="{StaticResource CompactUsageTemplate}" Click="Usage_Click" Style="{StaticResource UsageButton}" Padding="8,4" Margin="3,2" ToolTip="{Binding Hint}" AutomationProperties.Name="{local:Loc 'Codex återstående kvot'}" />
             <TextBlock x:Name="UsageDivider" Grid.Column="1" Text="|" FontSize="10" Foreground="{StaticResource MutedBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
-            <Button x:Name="CompactClaudeUsage" Grid.Column="2" DataContext="{Binding ClaudeUsageRow}" Content="{Binding}" ContentTemplate="{StaticResource CompactUsageTemplate}" Click="Usage_Click" Style="{StaticResource UsageButton}" Padding="8,0" ToolTip="{Binding Hint}" AutomationProperties.Name="{local:Loc 'Claude Code återstående kvot'}" />
+            <Button x:Name="CompactClaudeUsage" Grid.Column="2" DataContext="{Binding ClaudeUsageRow}" Content="{Binding}" ContentTemplate="{StaticResource CompactUsageTemplate}" Click="Usage_Click" Style="{StaticResource UsageButton}" Padding="8,4" Margin="3,2" ToolTip="{Binding Hint}" AutomationProperties.Name="{local:Loc 'Claude Code återstående kvot'}" />
           </Grid>
 
           </Grid>
@@ -365,6 +372,14 @@
           </ScrollViewer>
         </Grid>
 
+      </Grid>
+        <GridSplitter x:Name="ChatDivider" Grid.Column="1" Visibility="Collapsed" ResizeDirection="Columns" ResizeBehavior="PreviousAndNext" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Background="Transparent" Cursor="SizeWE" ToolTip="{local:Loc 'Ändra fördelningen mellan lista och chatt'}" AutomationProperties.Name="{local:Loc 'Ändra fördelningen mellan lista och chatt'}" shell:WindowChrome.IsHitTestVisibleInChrome="True">
+          <GridSplitter.Template><ControlTemplate TargetType="GridSplitter">
+            <Grid Background="{TemplateBinding Background}"><Border x:Name="DividerLine" Width="1" HorizontalAlignment="Center" Background="{StaticResource LineBrush}" /></Grid>
+            <ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="DividerLine" Property="Background" Value="{StaticResource AccentBrush}" /></Trigger></ControlTemplate.Triggers>
+          </ControlTemplate></GridSplitter.Template>
+        </GridSplitter>
+        <Border x:Name="ChatHost" Grid.Column="2" Visibility="Collapsed" shell:WindowChrome.IsHitTestVisibleInChrome="True" />
       </Grid>
     </Border>
   </Border>

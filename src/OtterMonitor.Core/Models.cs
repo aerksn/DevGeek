@@ -15,6 +15,8 @@ public sealed class QuickStart : Observable
     public string Name { get; set; } = "";
     public string Directory { get; set; } = "";
     public string Command { get; set; } = "";
+    public bool ConfirmDeployment { get; set; }
+    public string? DeploymentEnvironment { get; set; }
     private bool isBusy, ownsPorts;
     [System.Text.Json.Serialization.JsonIgnore] public LaunchSession? Session { get; set; }
     [System.Text.Json.Serialization.JsonIgnore] public string? RecoveryError { get; set; }
@@ -23,11 +25,12 @@ public sealed class QuickStart : Observable
     /// <summary>True while at least one listed port group belongs to this quick start's job.</summary>
     [System.Text.Json.Serialization.JsonIgnore] public bool OwnsPorts { get => ownsPorts; set { if (ownsPorts == value) return; ownsPorts = value; Changed(); } }
     [System.Text.Json.Serialization.JsonIgnore] public bool IsRunning => Session?.IsRunning == true;
+    [System.Text.Json.Serialization.JsonIgnore] public bool IsPaused { get; set; }
     [System.Text.Json.Serialization.JsonIgnore] public bool HasFailed => !IsBusy && RecoveryError is null && Session is { IsRunning: false, WasStopped: false, ExitCode: { } code } && code != 0;
     [System.Text.Json.Serialization.JsonIgnore] public bool CanAct => !IsBusy;
     [System.Text.Json.Serialization.JsonIgnore] public bool CanRestart => !IsBusy && Session?.IsRunning == true;
     [System.Text.Json.Serialization.JsonIgnore] public bool CanEdit => !IsBusy && Session?.IsRunning != true && RecoveryError is null;
-    [System.Text.Json.Serialization.JsonIgnore] public string Status => IsBusy ? Operation : RecoveryError is not null ? UiText.T("Återanslutning misslyckades · försök igen")
+    [System.Text.Json.Serialization.JsonIgnore] public string Status => IsBusy ? Operation : IsPaused && IsRunning ? UiText.T("Pausad") : RecoveryError is not null ? UiText.T("Återanslutning misslyckades · försök igen")
         : Session is null ? UiText.T("Redo att starta") : Session.IsRunning ? UiText.T("Körs · ") + Session.ProcessCount + UiText.T(" processer") + (Session.WasRestored ? UiText.T(" · återansluten") : "")
         : Session.WasStopped ? UiText.T("Stoppad") : Session.ExitCode is not { } code ? UiText.T("Avslutad · se logg") : code == 0 ? UiText.T("Avslutad · kod 0") : UiText.T("Misslyckades · kod ") + code + UiText.T(" · se logg");
     [System.Text.Json.Serialization.JsonIgnore] public string ActionLabel => IsBusy ? UiText.T("Vänta…") : RecoveryError is not null ? UiText.T("Försök igen") : Session?.IsRunning == true ? UiText.T("■  Stoppa") : UiText.T("▶  Starta");
@@ -72,8 +75,13 @@ public sealed class Settings
     public BrowserAddressMode BrowserAddress { get; set; } = BrowserAddressMode.Localhost;
     public bool Notifications { get; set; } = true;
     public bool CloseToTray { get; set; } = true;
-    /// <summary>Folders searched for projects in "Ny snabbstart"; null uses <see cref="ProjectScanner.DefaultRoots"/>.</summary>
-    public List<string>? ProjectRoots { get; set; }
+    /// <summary>Project folders explicitly selected by the user. An empty list opens the folder guide.</summary>
+    public List<string>? ProjectRoots { get; set; } = [];
+    public List<CommandAlias> CommandAliases { get; set; } = [];
+    public List<CommandApproval> CommandApprovals { get; set; } = [];
+    public List<CommandHistoryEntry> CommandHistory { get; set; } = [];
+    public ServiceModel ServiceChatModel { get; set; } = ServiceModel.Jev;
+    public List<ServiceChatMessage> ServiceChatHistory { get; set; } = [];
     public AppearanceSettings Appearance { get; set; } = new();
     public DashboardVisibility Visibility { get; set; } = new();
     public List<QuickStart> QuickStarts { get; set; } = [];

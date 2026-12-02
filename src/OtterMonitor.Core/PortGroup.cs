@@ -9,13 +9,16 @@ public sealed class PortGroup : Observable
     private ResourceReading? resources;
     private ProbeReading probe = ProbeReading.Waiting;
     private BrowserAddressMode browserAddress;
+    private bool isPaused;
+    public bool IsPaused { get => isPaused; set { if (isPaused == value) return; isPaused = value; RefreshTelemetry(); } }
     public string Key { get; }
     public IReadOnlyList<PortEntry> Entries => entries;
     public string Name => entries[0].DisplayName;
     public string ServiceIcon => IsDocker ? "docker" : entries[0].Kind.ToLowerInvariant() switch { "node" => "node", "bun" => "bun", ".net" => "dotnet", "python" => "python", _ => "tcp" };
     public string ServiceLabel => IsDocker ? "Docker" : entries[0].Kind;
-    public string StatusText => DateTime.UtcNow - probe.SampledUtc > TimeSpan.FromSeconds(30) ? UiText.T("Äldre") : probe.Text;
-    public ServiceTone StatusTone => DateTime.UtcNow - probe.SampledUtc > TimeSpan.FromSeconds(30) ? ServiceTone.Neutral : probe.Tone;
+    public string StateLabel => UiText.T(IsPaused ? "Pausad" : IsStopping ? "Stoppar…" : "Igång");
+    public string StatusText => IsPaused ? UiText.T("Pausad") : DateTime.UtcNow - probe.SampledUtc > TimeSpan.FromSeconds(30) ? UiText.T("Äldre") : probe.Text;
+    public ServiceTone StatusTone => IsPaused || DateTime.UtcNow - probe.SampledUtc > TimeSpan.FromSeconds(30) ? ServiceTone.Neutral : probe.Tone;
     public string ResourceSummary => $"RAM {resources?.MemoryText ?? "—"}  ·  CPU {resources?.CpuText ?? "—"}  ·  ↑ {resources?.Uptime(DateTime.UtcNow) ?? new ResourceReading(null, null, entries[0].StartedUtc, DateTime.UtcNow).Uptime(DateTime.UtcNow)}";
     public void SetResources(ResourceReading? value) { resources = value; RefreshTelemetry(); }
     public void SetProbe(ProbeReading value) { probe = value; RefreshTelemetry(); }
@@ -25,12 +28,12 @@ public sealed class PortGroup : Observable
         set { if (browserAddress == value) return; browserAddress = value; Changed(nameof(BrowserUrl)); Changed(nameof(Address)); }
     }
     public Uri? BrowserUrl => WebServiceOpener.SelectUrl(entries, probe, DateTime.UtcNow, BrowserAddress);
-    public void RefreshTelemetry() { Changed(nameof(StatusText)); Changed(nameof(StatusTone)); Changed(nameof(ResourceSummary)); Changed(nameof(Hint)); Changed(nameof(BrowserUrl)); Changed(nameof(Address)); }
+    public void RefreshTelemetry() { Changed(nameof(StateLabel)); Changed(nameof(StatusText)); Changed(nameof(StatusTone)); Changed(nameof(ResourceSummary)); Changed(nameof(Hint)); Changed(nameof(BrowserUrl)); Changed(nameof(Address)); }
     public bool IsDevelopment => entries.Any(p => p.IsDevelopment);
     public bool CanStop => !IsStopping && StopTarget is not null;
     public bool IsDocker => entries[0].IsDocker;
     public bool CanRestart => IsDocker ? CanStop : !IsStopping && launch?.CanRestart == true;
-    public bool IsStopping { get => isStopping; set { if (isStopping == value) return; isStopping = value; Changed(); Changed(nameof(CanStop)); Changed(nameof(CanRestart)); } }
+    public bool IsStopping { get => isStopping; set { if (isStopping == value) return; isStopping = value; Changed(); Changed(nameof(StateLabel)); Changed(nameof(CanStop)); Changed(nameof(CanRestart)); } }
     /// <summary>The quick start whose Windows job owns this process; set only from verified job membership.</summary>
     public QuickStart? Launch { get => launch; set { if (ReferenceEquals(launch, value)) return; launch = value; Changed(); Changed(nameof(IsLaunch)); Changed(nameof(LaunchHint)); Changed(nameof(CanRestart)); Changed(nameof(CanShowLog)); Changed(nameof(Hint)); } }
     public bool IsLaunch => launch is not null;

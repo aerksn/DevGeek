@@ -20,6 +20,9 @@ public partial class MainWindow
         development.Click += DevOnly_Click; appearanceMenu.Items.Add(development);
         var pin = new MenuItem { Header = UiText.T("Fäst överst"), Tag = "pin", IsCheckable = true };
         pin.Click += Pin_Click; appearanceMenu.Items.Add(pin);
+        var commands = new MenuItem { Header = UiText.T("Prata med Otter"), Tag = "commands" };
+        commands.Click += (_, _) => { appearanceMenu.IsOpen = false; Dispatcher.BeginInvoke(OpenCommands); };
+        appearanceMenu.Items.Add(commands);
         var addLaunch = new MenuItem { Header = UiText.T("Ny snabbstart…"), Tag = "add-launch" };
         addLaunch.Click += Add_Click; appearanceMenu.Items.Add(addLaunch);
         var quickstarts = new MenuItem { Header = UiText.T("Hantera snabbstarter…"), Tag = "quickstarts" };
@@ -134,8 +137,17 @@ public partial class MainWindow
                 ConfigureCompactWindow(); UpdateLayout();
                 await Dispatcher.InvokeAsync(() => { }, System.Windows.Threading.DispatcherPriority.ContextIdle);
                 Appearance_Click(DropdownButton, new()); appearanceMenu.UpdateLayout();
-                check(appearanceMenu.IsOpen && DropdownButton.IsVisible && appearanceMenu.Items.OfType<MenuItem>().Select(item => item.Tag?.ToString()).SequenceEqual(new[] { "refresh", "development", "pin", "add-launch", "quickstarts", "filter", "settings", "exit" }),
+                check(appearanceMenu.IsOpen && DropdownButton.IsVisible && appearanceMenu.Items.OfType<MenuItem>().Select(item => item.Tag?.ToString()).SequenceEqual(new[] { "refresh", "development", "pin", "commands", "add-launch", "quickstarts", "filter", "settings", "exit" }),
                     "The compact dropdown contains only quick actions, Settings and Exit, in that order");
+                check(appearanceMenu.PreparedWhileHidden && appearanceMenu.PreparedBounds.Width >= 210 && appearanceMenu.PreparedBounds.Height > 100
+                    && Math.Abs(appearanceMenu.ShownBounds.X - appearanceMenu.PreparedBounds.X) <= 1
+                    && Math.Abs(appearanceMenu.ShownBounds.Y - appearanceMenu.PreparedBounds.Y) <= 1,
+                    "The menu has its anchored native position before the first visible frame");
+                check(Math.Abs(appearanceMenu.NativeBounds.X - appearanceMenu.ShownBounds.X) <= 1
+                    && Math.Abs(appearanceMenu.NativeBounds.Y - appearanceMenu.ShownBounds.Y) <= 1
+                    && Math.Abs(appearanceMenu.NativeBounds.Width - appearanceMenu.PreparedBounds.Width) <= 1
+                    && Math.Abs(appearanceMenu.NativeBounds.Height - appearanceMenu.PreparedBounds.Height) <= 1,
+                    "Showing and laying out the menu does not move or resize it after its first visible frame");
                 appearanceMenu.IsOpen = false;
                 OtterMenuButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 check(appearanceMenu.IsOpen && ReferenceEquals(appearanceMenu.PlacementTarget, OtterMenuButton)

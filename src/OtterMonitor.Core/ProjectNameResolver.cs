@@ -8,26 +8,27 @@ public sealed record ProjectIdentity(string Name, string Directory);
 public sealed class ProjectNameResolver
 {
     private sealed record Cached(ProjectIdentity? Project, DateTime CheckedUtc);
-    private readonly ConcurrentDictionary<(int Pid, DateTime Started), Cached> cache = new();
+    private readonly ConcurrentDictionary<(int Pid, DateTime Started, string Scope), Cached> cache = new();
 
-    public ProjectIdentity? Resolve(int pid, DateTime? startedUtc)
+    public ProjectIdentity? Resolve(int pid, DateTime? startedUtc, IEnumerable<string>? allowedRoots = null)
     {
         if (startedUtc is not { } started) return null;
-        var key = (pid, started);
+        var roots = allowedRoots is null ? null : ServiceChatScope.NormalizeRoots(allowedRoots);
+        var key = (pid, started, roots is null ? "*" : string.Join('|', roots.Order(StringComparer.OrdinalIgnoreCase)).ToUpperInvariant());
         var now = DateTime.UtcNow;
         if (cache.TryGetValue(key, out var previous) && now - previous.CheckedUtc < TimeSpan.FromSeconds(10)) return previous.Project;
         var environment = ProcessEnvironmentReader.Read(pid, started);
-        var project = environment is null ? null : FromPaths(environment.Directory, environment.Arguments);
+        var project = environment is null ? null : FromPaths(environment.Directory, environment.Arguments, roots);
         cache[key] = new(project, now);
         foreach (var entry in cache) if (now - entry.Value.CheckedUtc > TimeSpan.FromMinutes(1)) cache.TryRemove(entry.Key, out _);
         return project;
     }
 
-    public static ProjectIdentity? FromPaths(string? workingDirectory, IEnumerable<string> arguments)
+    public static ProjectIdentity? FromPaths(string? workingDirectory, IEnumerable<string> arguments, IReadOnlyList<string>? allowedRoots = null)
     {
         var cwd = NormalizeDirectory(workingDirectory);
         var candidates = new List<string>();
-        if (cwd is not null) candidates.Add(cwd);
+        if (cwd is not null && (allowedRoots is null || ServiceChatScope.Includes(cwd, allowedRoots))) candidates.Add(cwd);
         foreach (var argument in arguments)
         {
             try
@@ -45,13 +46,14 @@ public sealed class ProjectNameResolver
                     path = Path.Combine(cwd, path);
                 }
                 var candidate = NormalizeDirectory(path);
-                if (candidate is not null && !candidates.Contains(candidate, StringComparer.OrdinalIgnoreCase)) candidates.Add(candidate);
+                if (candidate is not null && (allowedRoots is null || ServiceChatScope.Includes(candidate, allowedRoots))
+                    && !candidates.Contains(candidate, StringComparer.OrdinalIgnoreCase)) candidates.Add(candidate);
             }
             catch (Exception ex) when (ex is ArgumentException or NotSupportedException) { }
         }
         // Prefer real package manifests over generic cwd names such as a terminal's home directory.
         foreach (var candidate in candidates)
-            if (FindPackage(candidate) is { } package) return Identity(package);
+            if (FindPackage(candidate, allowedRoots) is { } package) return Identity(package);
         return candidates.FirstOrDefault() is { } fallback ? Identity(fallback) : null;
     }
 
@@ -74,11 +76,14 @@ public sealed class ProjectNameResolver
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException) { return null; }
     }
 
-    private static string? FindPackage(string directory)
+    private static string? FindPackage(string directory, IReadOnlyList<string>? allowedRoots)
     {
         var current = new DirectoryInfo(directory);
         for (int depth = 0; depth < 12 && current.Parent is not null; depth++, current = current.Parent)
+        {
+            if (allowedRoots is not null && !ServiceChatScope.Includes(current.FullName, allowedRoots)) break;
             if (File.Exists(Path.Combine(current.FullName, "package.json"))) return current.FullName;
+        }
         return null;
     }
 

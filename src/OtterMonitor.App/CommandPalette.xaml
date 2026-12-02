@@ -1,0 +1,61 @@
+<UserControl x:Class="OtterMonitor.App.CommandPalette" x:ClassModifier="internal"
+  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+  xmlns:local="clr-namespace:OtterMonitor.App"
+  Focusable="False">
+  <Grid>
+    <Grid.RowDefinitions><RowDefinition Height="36" /><RowDefinition /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+    <Border x:Name="ChatHeader" Background="Transparent" BorderBrush="{StaticResource LineBrush}" BorderThickness="0,0,0,1" ToolTip="{local:Loc 'Dra för att flytta fönstret'}">
+      <Grid Margin="14,0,8,0">
+        <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+        <StackPanel Orientation="Horizontal" VerticalAlignment="Center"><TextBlock Text="⋮" FontSize="14" Foreground="{StaticResource MutedBrush}" Opacity="0.65" Margin="0,0,7,0" /><TextBlock Text="{local:Loc 'Prata med Otter'}" FontSize="11.5" FontWeight="SemiBold" VerticalAlignment="Center" /></StackPanel>
+        <Button x:Name="ModelButton" Grid.Column="1" Click="Model_Click" Style="{StaticResource IconButton}" Width="24" Height="24" Foreground="{StaticResource MutedBrush}" ToolTip="{local:Loc 'Modell och anslutning'}" AutomationProperties.Name="{local:Loc 'Modell och anslutning'}"><Path Data="{StaticResource ModelSettingsGlyph}" Style="{StaticResource ActionGlyph}" Width="13" Height="13" /></Button>
+        <Button x:Name="FoldersButton" Grid.Column="2" Content="&#xE8B7;" Click="Folders_Click" Style="{StaticResource IconButton}" FontSize="11" Width="24" Height="24" ToolTip="{local:Loc 'Projektmappar'}" AutomationProperties.Name="{local:Loc 'Projektmappar'}" />
+        <Button Grid.Column="3" Content="&#xE76C;" Click="Collapse_Click" Style="{StaticResource IconButton}" FontSize="10" Width="24" Height="24" ToolTip="{local:Loc 'Fäll in chatten'}" AutomationProperties.Name="{local:Loc 'Fäll in chatten'}" />
+      </Grid>
+    </Border>
+    <ScrollViewer x:Name="ConversationScroll" Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="14,12,14,4">
+      <StackPanel>
+        <StackPanel x:Name="Welcome" Margin="2,17,6,0">
+          <TextBlock Text="{local:Loc 'Vad vill du göra?'}" FontSize="18" FontWeight="SemiBold" Margin="0,0,0,6" />
+          <TextBlock Text="{local:Loc 'Starta, starta om, pausa eller stoppa dina tjänster.'}" Foreground="{StaticResource MutedBrush}" FontSize="11" TextWrapping="Wrap" LineHeight="17" />
+        </StackPanel>
+        <StackPanel x:Name="Messages" />
+        <TextBlock x:Name="StatusText" Foreground="{StaticResource MutedBrush}" FontSize="10.5" TextWrapping="Wrap" Margin="0,8,0,6" Visibility="Collapsed" />
+        <TextBlock x:Name="ProposalSummary" FontSize="11" Foreground="{StaticResource MutedBrush}" Margin="0,10,0,0" TextWrapping="Wrap" Visibility="Collapsed" />
+        <StackPanel x:Name="Proposals" />
+      </StackPanel>
+    </ScrollViewer>
+    <Grid x:Name="FolderGuide" Grid.Row="1" Margin="20,23,20,16" Visibility="Collapsed">
+      <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+      <StackPanel>
+        <Border Width="38" Height="38" HorizontalAlignment="Left" CornerRadius="10" Background="{StaticResource CardBrush}" Margin="0,0,0,15">
+          <TextBlock Text="&#xE8B7;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="19" Foreground="{StaticResource AccentBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+        </Border>
+        <TextBlock Text="{local:Loc 'Välj dina projektmappar'}" FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap" />
+        <TextBlock Text="{local:Loc 'Lägg till mapparna där du har dina projekt. Otter letar efter tjänster här.'}" FontSize="11" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" LineHeight="17" Margin="0,7,0,0" />
+      </StackPanel>
+      <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Margin="0,14,0,10">
+        <StackPanel>
+          <StackPanel x:Name="FolderList" />
+          <Button x:Name="AddFolder" Content="{local:Loc 'Välj projektmapp…'}" Click="AddFolder_Click" Style="{StaticResource PrimaryButton}" HorizontalAlignment="Left" FontSize="11" Padding="12,8" Margin="0,6,0,0" />
+          <TextBlock x:Name="FolderStatus" FontSize="10" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" Margin="0,10,0,0" />
+        </StackPanel>
+      </ScrollViewer>
+      <StackPanel Grid.Row="2">
+        <Button x:Name="ContinueFolders" Content="{local:Loc 'Fortsätt till chatten'}" Click="ContinueFolders_Click" Style="{StaticResource PrimaryButton}" FontSize="11" Padding="12,8" HorizontalAlignment="Right" Visibility="Collapsed" />
+        <TextBlock Text="{local:Loc 'Du kan lägga till fler mappar senare.'}" FontSize="10" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" Margin="0,12,0,0" />
+      </StackPanel>
+    </Grid>
+    <Border x:Name="Composer" Grid.Row="2" Margin="12,7,12,12" Background="{StaticResource CardBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="1" CornerRadius="10">
+      <Grid Margin="9,7,6,7">
+        <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition Width="30" /></Grid.ColumnDefinitions>
+        <TextBox x:Name="Input" PreviewKeyDown="Input_KeyDown" TextChanged="Input_Changed" MinHeight="30" MaxHeight="76" TextWrapping="Wrap" AcceptsReturn="True" MaxLength="1200" FontSize="11" Background="Transparent" BorderThickness="0" Padding="0" VerticalContentAlignment="Center" AutomationProperties.Name="{local:Loc 'Vad vill du göra?'}">
+          <TextBox.Template><ControlTemplate TargetType="TextBox"><Grid><ScrollViewer x:Name="PART_ContentHost" VerticalScrollBarVisibility="Auto" VerticalAlignment="{TemplateBinding VerticalContentAlignment}" /></Grid></ControlTemplate></TextBox.Template>
+        </TextBox>
+        <TextBlock x:Name="Placeholder" Text="{local:Loc 'Vad vill du göra?'}" Foreground="{StaticResource MutedBrush}" FontSize="11" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" IsHitTestVisible="False" />
+        <Button x:Name="Send" Grid.Column="1" Click="Send_Click" Style="{StaticResource ServiceActionButton}" Width="28" Height="30" Padding="5" VerticalAlignment="Bottom" Foreground="{StaticResource AccentBrush}" ToolTip="{local:Loc 'Skicka'}" AutomationProperties.Name="{local:Loc 'Skicka'}"><Path Data="{StaticResource ActionSendGlyph}" Style="{StaticResource ActionGlyph}" /></Button>
+      </Grid>
+    </Border>
+  </Grid>
+</UserControl>

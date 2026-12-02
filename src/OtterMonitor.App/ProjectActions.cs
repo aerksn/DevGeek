@@ -264,9 +264,9 @@ public partial class MainWindow
         var launchRow = RowVisuals<Border>(LaunchList).Single(border => ReferenceEquals(border.DataContext, idle) && border.ContextMenu is not null);
         var body = RowVisuals<StackPanel>(launchRow).Single(panel => panel.Name == "LaunchBody");
         var action = RowVisuals<Button>(launchRow).Single(button => button.Name == "LaunchAction");
-        check(body.Opacity < 1 && action.IsEnabled && action.ActualWidth == 28 && RowVisuals<System.Windows.Shapes.Path>(action).Single().IsVisible
+        check(body.Opacity == 1 && action.IsEnabled && action.ActualWidth == 30 && RowVisuals<System.Windows.Shapes.Path>(action).Single().IsVisible
             && Math.Abs(launchRow.ActualHeight - RowVisuals<Border>(DensePortList).First(border => border.ContextMenu is not null).ActualHeight) <= 0.5,
-            "An idle quick start row is dimmed, matches the port row height and offers a play button");
+            "An idle quick start stays legible, matches the port row height and offers a clear play button");
         var launchMenu = launchRow.ContextMenu; launchMenu.PlacementTarget = launchRow; launchMenu.GetBindingExpression(DataContextProperty)?.UpdateTarget();
         check(launchMenu.Items.OfType<MenuItem>().Select(item => item.Tag as string).SequenceEqual(["toggle", "restart", "log", "edit", "terminal", "editor"]),
             "The quick start menu offers start, restart, log, edit, terminal and editor");

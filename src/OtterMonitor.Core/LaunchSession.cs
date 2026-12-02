@@ -126,9 +126,11 @@ public sealed class LaunchSession : IDisposable
         }
     }
 
-    public string ReadLog()
+    public string ReadLog() => ReadLog(LogPath);
+
+    public static string ReadLog(string path)
     {
-        using var file = new FileStream(LogPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
         const int maxBytes = 65536;
         var truncated = file.Length > maxBytes;
         if (truncated) file.Seek(-maxBytes, SeekOrigin.End);

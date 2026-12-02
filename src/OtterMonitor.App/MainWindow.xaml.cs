@@ -57,15 +57,22 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         : balanceError ?? (!settings.OpenAiBalanceEnabled ? UiText.T("Öppna Billing via OpenAI-loggan och logga in för att se ditt USD-saldo.\nOtter Monitor kan läsa av i bakgrunden medan Chrome är stängt. Dra i den tomma ytan bredvid saldot för att flytta fönstret.")
         : (balance?.Hint(DateTime.UtcNow) ?? UiText.T("Kopplingen är aktiverad. Öppna Billing via OpenAI-loggan för en avläsning.")) + UiText.T("\nOtter Monitors egen Billing-session. Öppna den via OpenAI-loggan om inloggningen behöver förnyas."));
     public event PropertyChangedEventHandler? PropertyChanged;
+    private bool balanceSizingQueued;
     private void Changed([CallerMemberName] string? name = null)
     {
         PropertyChanged?.Invoke(this, new(name));
         if (name == nameof(BalanceLabel)) { PropertyChanged?.Invoke(this, new(nameof(OpenAiHeaderLabel))); PropertyChanged?.Invoke(this, new(nameof(OpenAiBalanceIsStale))); }
         if (name == nameof(JevBalanceLabel)) { PropertyChanged?.Invoke(this, new(nameof(JevHeaderLabel))); PropertyChanged?.Invoke(this, new(nameof(JevBalanceIsStale))); }
         if (name == nameof(AnthropicBalanceLabel)) { PropertyChanged?.Invoke(this, new(nameof(AnthropicHeaderLabel))); PropertyChanged?.Invoke(this, new(nameof(AnthropicBalanceIsStale))); }
+        if (name is nameof(BalanceLabel) or nameof(JevBalanceLabel) or nameof(AnthropicBalanceLabel) or nameof(OpenAiHeaderLabel) or nameof(JevHeaderLabel) or nameof(AnthropicHeaderLabel)
+            && !balanceSizingQueued)
+        {
+            balanceSizingQueued = true;
+            Dispatcher.BeginInvoke(() => { balanceSizingQueued = false; if (!closed) SizeApiBalances(); });
+        }
     }
     private static string HeaderBalance(string label, string provider) => label.StartsWith(provider + " · ", StringComparison.Ordinal)
-        ? label[(provider.Length + 3)..].Replace(UiText.T(" · äldre"), "", StringComparison.Ordinal) : label;
+        ? label[(provider.Length + 3)..].Replace(UiText.T(" · äldre"), "", StringComparison.Ordinal).Replace(UiText.T(" · exempel"), "", StringComparison.Ordinal) : label;
     private static bool IsBalanceStale(BalanceSnapshot? snapshot, string? error) => snapshot?.Amount is not null && (error is not null || !snapshot.IsFresh(DateTime.UtcNow));
     public bool OpenAiBalanceIsStale => settings.OpenAiBalanceEnabled && IsBalanceStale(balance, balanceError);
     public bool JevBalanceIsStale => settings.JevBalanceEnabled && IsBalanceStale(jevBalance, jevBalanceError);
@@ -83,7 +90,11 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         launches = new(store.DirectoryPath, shadowCopyHost: !File.Exists(Path.Combine(AppContext.BaseDirectory, "OtterMonitor.dll")));
         InitializeComponent(); DataContext = this;
         CompactDragArea.SizeChanged += (_, _) => SizeApiBalances();
-        SizeChanged += (_, _) => { Changed(nameof(OpenAiHeaderLabel)); Changed(nameof(JevHeaderLabel)); Changed(nameof(AnthropicHeaderLabel)); };
+        SizeChanged += (_, _) =>
+        {
+            if (SizeToContent == SizeToContent.Manual) DenseScroll.MaxHeight = double.PositiveInfinity;
+            Changed(nameof(OpenAiHeaderLabel)); Changed(nameof(JevHeaderLabel)); Changed(nameof(AnthropicHeaderLabel));
+        };
         material = new(this, enabled: !preview, hasTintLayer: true);
         InitializeAppearance();
         EmptyMascot.Source = IconFrame(64);
@@ -99,11 +110,19 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             RefreshJevBalance(); RefreshAnthropicBalance();
             _ = RefreshAssistantUsageAsync();
             foreach (var entry in QuickStarts) entry.Refresh();
-            TrackLaunchNotices(); TrackQuotaNotices();
+            TrackLaunchNotices(); TrackQuotaNotices(); TrackCommandRuns();
+            if (ChatHost.Visibility == Visibility.Visible) WarmChatProjects();
             await RefreshPortsAsync();
-            if (DateTime.UtcNow - dockerChecked > TimeSpan.FromSeconds(10)) _ = RefreshDockerAsync();
+            if (DateTime.UtcNow - dockerChecked > TimeSpan.FromSeconds(ChatHost.Visibility == Visibility.Visible ? 2 : 10)) _ = RefreshDockerAsync();
         };
         Loaded += async (_, _) => { if (!preview) { RefreshBalance(); RefreshJevBalance(); RefreshAnthropicBalance(); _ = RefreshAssistantUsageAsync(); if (settings.OpenAiBalanceEnabled) _ = StartBackgroundBalanceAsync(); if (settings.JevBalanceEnabled) _ = StartJevBalanceAsync(); if (settings.AnthropicBalanceEnabled) _ = StartAnthropicBalanceAsync(); RestoreLaunches(); StartTray(); timer.Start(); _ = RefreshDockerAsync(); await RefreshPortsAsync(); } };
+        Loaded += (_, _) =>
+        {
+            if (preview) return;
+            WarmChatProjects();
+            if (settings.ProjectRoots is not { Count: > 0 }) OpenCommands();
+        };
+        Closed += (_, _) => { commandPalette?.Dispose(); serviceSuspension.Dispose(); };
         Closing += OnClosing;
         // Logging off or shutting down must exit, never hide to the tray.
         if (Application.Current is { } app) app.SessionEnding += (_, _) => exitRequested = quietExit = true;
@@ -201,7 +220,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         refreshing = true;
         try
         {
-            var result = await Task.Run(() => { var ports = portService.Scan(); return (Ports: ports, Resources: resourceMonitor.SampleProcesses(ports)); });
+            var roots = (settings.ProjectRoots ?? []).ToArray();
+            var result = await Task.Run(() => { var ports = portService.Scan(roots); return (Ports: ports, Resources: resourceMonitor.SampleProcesses(ports)); });
             if (closed) return;
             nativePorts = result.Ports; processResources = result.Resources; scanned = true;
             ApplyFilter();
@@ -274,6 +294,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         var filtered = next.Values.Where(p => (query.Length > 0 || !developmentOnly || p.IsDevelopment) && p.Matches(query)).ToList();
         Sync(Ports, filtered);
         Sync(LaunchRows, QuickStarts.Where(q => !q.OwnsPorts && q.Matches(query)).ToList());
+        UpdateServiceCount();
         UpdateEmptyState(query);
         EmptyLaunches.Visibility = QuickStarts.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         UpdateTray();
@@ -371,6 +392,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private void Add_Click(object sender, RoutedEventArgs e)
     {
         if (preview) return;
+        if (settings.ProjectRoots is not { Count: > 0 }) { ManageProjectFolders(); return; }
         appearanceMenu.IsOpen = false;
         var dialog = CreateNewQuickStartDialog();
         if (dialog.ShowDialog() != true || dialog.Result is null) return;
@@ -398,6 +420,12 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     {
         if (preview || RowLaunch(sender) is not { CanAct: true } entry) return;
         if (entry.RecoveryError is null && entry.IsRunning) { await StopLaunchAsync(entry); return; }
+        if (entry.RecoveryError is null && entry.ConfirmDeployment && !ConfirmDeployment(entry)) return;
+        await StartQuickStartAsync(entry);
+    }
+
+    private async Task<bool> StartQuickStartAsync(QuickStart entry, bool saved = false, bool chat = false)
+    {
         entry.Operation = UiText.T("Startar…"); entry.IsBusy = true;
         try
         {
@@ -405,16 +433,17 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             {
                 entry.Session = launches.Restore(entry); entry.RecoveryError = null;
                 SetStatus(entry.Session?.IsRunning == true ? UiText.T("Återanslöt ") + entry.Name + "." : UiText.T("Körningen är avslutad. Du kan starta igen."));
-                return;
+                return entry.IsRunning;
             }
             entry.Session?.Dispose(); entry.Session = null;
             // Save the ID before launch as well, including the first default quick start.
-            if (!Save()) return;
+            if (!saved && !Save()) return false;
             entry.Session = launches.Start(entry);
             SetStatus(UiText.T("Startade ") + entry.Name + UiText.T(". Raden flyttar upp bland portarna när servern lyssnar."));
             entry.Refresh(); await RefreshPortsAsync();
+            return true;
         }
-        catch (Exception ex) { Error(ex); }
+        catch (Exception ex) { if (chat) throw; Error(ex); return false; }
         finally { entry.IsBusy = false; ApplyFilter(); }
     }
 
@@ -437,7 +466,11 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private async void RestartLaunch(QuickStart entry)
     {
         if (preview || !entry.CanRestart) return;
-        if (!Dialogs.Confirm(this, UiText.T("Starta om ") + entry.Name,
+        if (entry.ConfirmDeployment)
+        {
+            if (!ConfirmDeployment(entry)) return;
+        }
+        else if (!Dialogs.Confirm(this, UiText.T("Starta om ") + entry.Name,
             UiText.T("Kommandot och dess underprocesser avslutas. Sedan körs samma kommando igen i samma arbetsmapp."), UiText.T("Starta om"))) return;
         entry.Operation = UiText.T("Startar om…"); entry.IsBusy = true;
         try
@@ -481,6 +514,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     {
         // Fixed layout lives in XAML; this restores the size after a manual resize.
         SizeToContent = SizeToContent.Manual;
+        DenseScroll.MaxHeight = 302;
+        MaxHeight = double.PositiveInfinity;
         MinWidth = 300; MinHeight = 196;
         Width = 360; Height = 196;
         SizeToContent = SizeToContent.Height; LayoutAssistantUsage(); ApplyFilter();
@@ -509,7 +544,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         if (closingBilling) { e.Cancel = true; return; }
         if (billingCloseReady) return;
         if (HideToTray(e)) return;
-        if (QuickStarts.Any(q => q.IsBusy) || portActions.Count > 0) { e.Cancel = true; SetStatus(UiText.T("Vänta tills den pågående åtgärden är klar innan du stänger."), problem: true); return; }
+        if (QuickStarts.Any(q => q.IsBusy) || portActions.Count > 0 || chatActions.Count > 0) { e.Cancel = true; SetStatus(UiText.T("Vänta tills den pågående åtgärden är klar innan du stänger."), problem: true); return; }
         if (!quietExit && QuickStarts.Any(q => q.Session?.IsRunning == true) && !Dialogs.Confirm(this, UiText.T("Stäng Otter Monitor?"), UiText.T("Dina startade processer fortsätter att köras. Otter Monitor återansluter snabbstarterna nästa gång appen öppnas.\n\nVill du stoppa en hel snabbstart, välj Avbryt och Stoppa först."), UiText.T("Stäng"))) { e.Cancel = true; return; }
         Save();
         if (billingBrowser is not null || jevBillingBrowser is not null || anthropicBillingBrowser is not null || claudeBrowser is not null)
@@ -586,8 +621,17 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         var checks = new List<string>();
         void Check(bool ok, string name) { if (!ok) throw new InvalidOperationException(name); checks.Add("PASS " + name); }
         Check(Ports.Count == 5, "Five owner groups render");
+        var nirmalaInstalled = System.Windows.Media.Fonts.SystemFontFamilies.Any(family => family.Source == "Nirmala Text");
         Check(new System.Windows.Media.Typeface(FontFamily, FontStyles.Normal, FontWeights.Normal, FontStretches.Normal).TryGetGlyphTypeface(out var glyphs)
-            && glyphs.CharacterToGlyphMap.ContainsKey('å') && glyphs.FontUri.ToString().Contains("bricolage", StringComparison.OrdinalIgnoreCase), "Bundled Bricolage is used with real Swedish glyphs, without requiring a Windows font installation");
+            && "åäöÅÄÖ".All(character => glyphs.CharacterToGlyphMap.ContainsKey(character))
+            && (nirmalaInstalled ? glyphs.FamilyNames.Values.Contains("Nirmala Text") : glyphs.FontUri.ToString().Contains("bricolage", StringComparison.OrdinalIgnoreCase)),
+            "Interface text resolves to Nirmala Text when installed, otherwise bundled Bricolage, with real Swedish glyphs");
+        var fallbackFont = new System.Windows.Media.FontFamily(new Uri("pack://application:,,,/OtterMonitor;component/"),
+            "OtterMonitor Unavailable Font, ./Assets/Fonts/#Bricolage Grotesque 12pt");
+        Check(new System.Windows.Media.Typeface(fallbackFont, FontStyles.Normal, FontWeights.Normal, FontStretches.Normal).TryGetGlyphTypeface(out var fallbackGlyphs)
+            && fallbackGlyphs.FontUri.ToString().Contains("bricolage", StringComparison.OrdinalIgnoreCase)
+            && "åäöÅÄÖ".All(character => fallbackGlyphs.CharacterToGlyphMap.ContainsKey(character)),
+            "The bundled font resolves without installing Nirmala Text or any other font");
         Check(ReferenceEquals(DensePortList.ItemsSource, Ports) && Ports.Single(p => p.Name == "demo-backend-1").PortCount == 3, "Compact view groups all ports by their owning process/container");
         var backend = Ports.Single(p => p.Name == "demo-backend-1");
         Check(backend.PortCount == 3 && backend.Entries.Count == 6, "Six IPv4/IPv6 bindings form one group with three ports");
@@ -617,7 +661,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         Pin_Click(this, new()); Check(Topmost, "Always-on-top control enables Window.Topmost");
         Pin_Click(this, new()); Check(!Topmost, "Always-on-top control releases Window.Topmost");
         ConfigureCompactWindow(); UpdateLayout();
-        Check(Width == 360 && SizeToContent == SizeToContent.Height && DensePorts.Visibility == Visibility.Visible && LaunchSection.Visibility == Visibility.Collapsed, "Compact view only shows the dense list and small toolbar");
+        Check(Width >= 360 && SizeToContent == SizeToContent.Height && DensePorts.Visibility == Visibility.Visible && LaunchSection.Visibility == Visibility.Collapsed, "Compact view shows the dense list and small toolbar with room for complete balances");
         Check(DensePortList.Padding == new Thickness(0) && DenseScroll.Padding == new Thickness(0) && ToolbarRow.Height.Value == 36, "Compact list retains the original single-row balance toolbar");
         Check(DenseScroll.MinHeight == 156 && DenseScroll.ViewportHeight >= 156 && MinHeight >= 196 && DenseScroll.VerticalScrollBarVisibility == ScrollBarVisibility.Auto, "The port list reserves at least three dense rows and enable scrolling");
         Check(CompactDragArea.Visibility == Visibility.Visible && WindowChrome.GetIsHitTestVisibleInChrome(Toolbar) && WindowChrome.GetIsHitTestVisibleInChrome(DropdownButton), "The complete toolbar receives pointer input for click-or-drag gestures");
@@ -663,7 +707,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         closeJev.Start(); JevBalanceButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); closeJev.Stop();
         Check(jevOpened && jevBillingBrowser is null, "JEV preview opens its own dialog with account actions disabled and no real session");
         var stops = RowVisuals<Button>(DensePorts).Where(button => button.Name == "DenseStop").ToArray();
-        Check(stops.Length == Ports.Count && stops.All(button => button.ActualWidth == 28 && button.ActualHeight == 24 && button.Padding == new Thickness(6, 3, 6, 3)), "Every compact stop target has a 28 by 24 button with reduced padding");
+        Check(stops.Length == Ports.Count && stops.All(button => button.ActualWidth == 30 && button.ActualHeight == 30 && button.Padding == new Thickness(7)), "Every compact stop target has a clear 30 by 30 hit area");
         balance = balance! with { State = "page_closed" }; Changed(nameof(BalanceLabel)); Changed(nameof(BalanceHint));
         Check(BalanceLabel.Contains("äldre") && balance.Hint(DateTime.UtcNow).Contains("stängd"), "Closing Billing retains the last amount but visibly marks it older");
         UpdateLayout();
@@ -679,7 +723,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         try
         {
             accountWindow.RefreshBalance();
-            Check(accountWindow.Width == 360 && accountWindow.MinWidth == 300, "A production window opens in the compact layout");
+            Check(accountWindow.Width >= 360 && accountWindow.MinWidth >= 300, "A production window opens with enough room for the visible API labels");
             Check(accountWindow.BalanceLabel == "OpenAI · väntar", "Production mode with no stored balance never displays the preview amount");
             new BalanceStore(isolatedBalancePath).Apply(new(1, "ok", "73.21", "USD"), DateTime.UtcNow);
             accountWindow.RefreshBalance();
@@ -707,7 +751,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         DenseScroll.ScrollToTop();
         nativePorts.RemoveAll(p => p.Pid >= 55600 && p.Pid < 55640); ApplyFilter();
         ConfigureCompactWindow(); UpdateLayout();
-        Check(Width == 360 && DensePorts.IsVisible
+        Check(Width >= 360 && DensePorts.IsVisible
             && !appearanceMenu.Items.OfType<MenuItem>().Any(item => item.Tag is "view"), "Only the compact layout exists and the dropdown offers no view switch");
         Check(appearanceMenu.Items.OfType<MenuItem>().Any(item => item.Tag is "quickstarts"), "Quick starts remain accessible from the compact dropdown");
         var launchesOpened = false;
@@ -716,7 +760,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         {
             var dialog = OwnedWindows.OfType<Window>().FirstOrDefault(window => window.Title == "Otter Monitor · Snabbstarter" && window.IsLoaded);
             if (dialog is null) return;
-            launchesOpened = ReferenceEquals(dialog.Content, LaunchSection) && LaunchSection.IsVisible && Width == 360
+            launchesOpened = ReferenceEquals(dialog.Content, LaunchSection) && LaunchSection.IsVisible && Width >= 360
                 && RowVisuals<TextBlock>(LaunchSection).Any(text => text.Text == QuickStarts[0].Name);
             closeLaunches.Stop(); dialog.Close();
         };
@@ -727,6 +771,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         VerifyLaunchRowsAndFilter(Check);
         VerifyFeedback(Check);
         await VerifyQuickStartPicker(Check);
+        await VerifyCommandPalette(Check);
         await VerifyLogWindow(Check);
         material.VerifyModernBlur(Check);
         VerifyAssistantUsage(Check);

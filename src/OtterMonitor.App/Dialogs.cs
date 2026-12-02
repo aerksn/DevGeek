@@ -226,7 +226,15 @@ public sealed class QuickStartDialog : Window
         if (string.IsNullOrWhiteSpace(name.Text)) { error.Text = UiText.T("Ange ett namn eller välj ett projekt."); return; }
         if (!Path.IsPathFullyQualified(folder) || !Directory.Exists(folder)) { error.Text = UiText.T("Välj en befintlig arbetsmapp med absolut sökväg."); return; }
         if (string.IsNullOrWhiteSpace(command.Text) || command.Text.IndexOfAny(['\r', '\n', '\0']) >= 0) { error.Text = UiText.T("Ange ett kommando på en rad."); return; }
-        Result = new() { Id = existing?.Id ?? Guid.NewGuid(), Name = name.Text.Trim(), Directory = folder, Command = command.Text.Trim() }; DialogResult = true;
+        var commandText = command.Text.Trim();
+        Result = new()
+        {
+            Id = existing?.Id ?? Guid.NewGuid(), Name = name.Text.Trim(), Directory = folder, Command = commandText,
+            ConfirmDeployment = existing?.ConfirmDeployment == true,
+            DeploymentEnvironment = existing is not null && existing.Command == commandText
+                && string.Equals(existing.Directory, folder, StringComparison.OrdinalIgnoreCase) ? existing.DeploymentEnvironment : null
+        };
+        DialogResult = true;
     }
 
     private void Label(Panel panel, string text) => panel.Children.Add(new TextBlock { Text = text, Margin = labelMargin, FontWeight = FontWeights.SemiBold, FontSize = 12 });

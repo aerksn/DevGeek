@@ -11,7 +11,7 @@ public sealed class PortService
     [DllImport("iphlpapi.dll", SetLastError = true)]
     private static extern uint GetExtendedTcpTable(IntPtr table, ref int size, bool ordered, int family, int tableClass, uint reserved);
 
-    public List<PortEntry> Scan()
+    public List<PortEntry> Scan(IReadOnlyList<string>? allowedProjectRoots = null)
     {
         var raw = ReadTable(2).Concat(ReadTable(23)).ToList();
         var owners = new Dictionary<int, (string Name, DateTime? Started, string? Path, ProjectIdentity? Project)>();
@@ -28,7 +28,7 @@ public sealed class PortService
                 try { path = process.MainModule?.FileName; } catch (Win32Exception) { }
             }
             catch (Exception e) when (e is ArgumentException or InvalidOperationException or Win32Exception) { }
-            var project = name.ToLowerInvariant() is "node" or "bun" or "deno" ? projects.Resolve(pid, started) : null;
+            var project = name.ToLowerInvariant() is "node" or "bun" or "deno" ? projects.Resolve(pid, started, allowedProjectRoots) : null;
             owners[pid] = (name, started, path, project);
         }
         return raw.Select(r =>
@@ -82,7 +82,7 @@ public sealed class PortService
         _ = process.Handle;
         if (process.StartTime.ToUniversalTime() != entry.StartedUtc || !string.Equals(process.ProcessName, entry.Name, StringComparison.OrdinalIgnoreCase))
             throw new InvalidOperationException(UiText.T("Processen har ändrats. Uppdatera portlistan och försök igen."));
-        if (!Scan().Any(p => p.Pid == entry.Pid && p.Port == entry.Port && p.Address == entry.Address))
+        if (!Scan([]).Any(p => p.Pid == entry.Pid && p.Port == entry.Port && p.Address == entry.Address))
             throw new InvalidOperationException(UiText.T("Processen lyssnar inte längre på den här porten."));
         process.Kill(entireProcessTree: true);
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(8));

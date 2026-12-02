@@ -1,14 +1,23 @@
 using System.Text.Json;
+using System.Security.Cryptography;
+using System.Text;
 
 namespace OtterMonitor.Core;
 
-public sealed record ProjectCommand(string Label, string Command, bool Recommended);
+public sealed record ProjectCommand(string Label, string Command, bool Recommended)
+{
+    public string? ScriptFingerprint { get; init; }
+    public int? Port { get; init; }
+}
 
 /// <summary>A runnable project found on disk, with the commands that can become a quick start.</summary>
 public sealed record ProjectCandidate(string Name, string Directory, string ServiceIcon, string ServiceLabel, IReadOnlyList<ProjectCommand> Commands)
 {
     public ProjectCommand Recommended => Commands.FirstOrDefault(command => command.Recommended) ?? Commands[0];
     public string Location { get; init; } = Directory;
+    public string? PackageName { get; init; }
+    public string? Framework { get; init; }
+    public ProjectContext? Context { get; init; }
     public bool Matches(string query) => $"{Name} {Directory} {ServiceLabel} {string.Join(' ', Commands.Select(command => command.Command))}".Contains(query, StringComparison.OrdinalIgnoreCase);
 }
 
@@ -44,15 +53,17 @@ public static class ProjectScanner
         var found = new List<ProjectCandidate>();
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var queue = new Queue<(string Path, int Depth, string Root)>();
-        foreach (var root in roots.Select(ProjectOpener.LocalDirectory).OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase)) queue.Enqueue((root, 0, root));
+        var allowedRoots = roots.Select(ProjectOpener.LocalDirectory).OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        foreach (var root in allowedRoots) queue.Enqueue((root, 0, root));
         var visited = 0;
         while (queue.Count > 0 && visited++ < maxFolders)
         {
             cancellationToken.ThrowIfCancellationRequested();
             var (folder, depth, root) = queue.Dequeue();
             if (!seen.Add(folder)) continue;
-            foreach (var candidate in Inspect(folder))
-                found.Add(candidate with { Location = Path.GetRelativePath(Path.GetDirectoryName(root) ?? root, folder) });
+            foreach (var candidate in Inspect(folder, allowedRoots))
+                found.Add(candidate with { Location = Path.GetRelativePath(Path.GetDirectoryName(root) ?? root, folder),
+                    Context = candidate.Context ?? ProjectContext.Read(folder, null, candidate.Commands, allowedRoots) });
             if (depth >= maxDepth) continue;
             IEnumerable<DirectoryInfo> children;
             try { children = new DirectoryInfo(folder).EnumerateDirectories().ToList(); }
@@ -68,10 +79,11 @@ public static class ProjectScanner
     }
 
     /// <summary>Every runnable project defined directly in this folder.</summary>
-    public static IEnumerable<ProjectCandidate> Inspect(string folder)
+    public static IEnumerable<ProjectCandidate> Inspect(string folder, IReadOnlyList<string>? allowedRoots = null)
     {
+        if (allowedRoots is not null && !ServiceChatScope.Includes(folder, allowedRoots)) yield break;
         var folderName = Path.GetFileName(Path.TrimEndingDirectorySeparator(folder));
-        if (Package(folder, folderName) is { } package) yield return package;
+        if (Package(folder, folderName, allowedRoots) is { } package) yield return package;
         if (Deno(folder, folderName) is { } deno) yield return deno;
         if (ComposeFiles.Any(file => File.Exists(Path.Combine(folder, file))))
             yield return new(folderName, folder, "docker", "Docker Compose",
@@ -81,18 +93,34 @@ public static class ProjectScanner
             yield return new(folderName, folder, "python", "Django", [new("runserver", "python manage.py runserver", true)]);
     }
 
-    private static ProjectCandidate? Package(string folder, string folderName)
+    private static ProjectCandidate? Package(string folder, string folderName, IReadOnlyList<string>? allowedRoots)
     {
         using var document = ReadJson(Path.Combine(folder, "package.json"));
         if (document?.RootElement is not { ValueKind: JsonValueKind.Object } root) return null;
         var scripts = Scripts(root, "scripts");
         if (scripts.Count == 0) return null;
-        var manager = PackageManager(folder, root);
+        var manager = PackageManager(folder, root, allowedRoots);
         string Run(string script) => manager switch { "bun" => "bun run " + script, "pnpm" => "pnpm run " + script, "yarn" => "yarn " + script, _ => "npm run " + script };
-        var name = root.TryGetProperty("name", out var value) && value.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(value.GetString()) ? value.GetString()!.Trim() : folderName;
+        var packageName = root.TryGetProperty("name", out var value) && value.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(value.GetString()) ? value.GetString()!.Trim() : null;
         // A starter template's default name says nothing about the app; its folder does.
-        if (TemplateNames.Contains(name)) name = folderName;
-        return new(name, folder, manager == "bun" ? "bun" : "node", manager switch { "bun" => "Bun", "pnpm" => "Node · pnpm", "yarn" => "Node · Yarn", _ => "Node · npm" }, Commands(scripts, Run));
+        var name = packageName is null || TemplateNames.Contains(packageName) ? folderName : packageName;
+        var commands = Commands(scripts, Run);
+        return commands.Count == 0 ? null : new(name, folder, manager == "bun" ? "bun" : "node",
+            manager switch { "bun" => "Bun", "pnpm" => "Node · pnpm", "yarn" => "Node · Yarn", _ => "Node · npm" }, commands)
+        {
+            PackageName = packageName,
+            Framework = DetectFramework(root),
+            Context = ProjectContext.Read(folder, root, commands, allowedRoots)
+        };
+    }
+
+    private static string? DetectFramework(JsonElement root)
+    {
+        foreach (var framework in new[] { "nuxt", "astro", "next", "@sveltejs/kit", "@angular/core", "express", "vite" })
+            foreach (var section in new[] { "dependencies", "devDependencies" })
+                if (root.TryGetProperty(section, out var dependencies) && dependencies.ValueKind == JsonValueKind.Object
+                    && dependencies.TryGetProperty(framework, out _)) return framework;
+        return null;
     }
 
     private static ProjectCandidate? Deno(string folder, string folderName)
@@ -102,7 +130,8 @@ public static class ProjectScanner
         using var document = ReadJson(file);
         if (document?.RootElement is not { ValueKind: JsonValueKind.Object } root) return null;
         var tasks = Scripts(root, "tasks");
-        return tasks.Count == 0 ? null : new(folderName, folder, "tcp", "Deno", Commands(tasks, task => "deno task " + task));
+        var commands = Commands(tasks, task => "deno task " + task);
+        return commands.Count == 0 ? null : new(folderName, folder, "tcp", "Deno", commands);
     }
 
     private static IEnumerable<ProjectCandidate> WebProjects(string folder)
@@ -138,7 +167,19 @@ public static class ProjectScanner
         var serverLike = usable.Where(name => !Preferred.Contains(name) && ServerWords.Any(word => name.Contains(word, StringComparison.OrdinalIgnoreCase)));
         var ordered = Preferred.Where(usable.Contains).Concat(serverLike).Concat(usable).Distinct().ToList();
         var recommended = Preferred.FirstOrDefault(usable.Contains) ?? ordered.FirstOrDefault();
-        return ordered.Select(name => new ProjectCommand(name, run(name), name == recommended)).ToList();
+        return ordered.Select(name => new ProjectCommand(name, run(name), name == recommended)
+        {
+            Port = ScriptPort(scripts.First(script => script.Name == name).Body),
+            ScriptFingerprint = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(
+                scripts.Where(script => script.Name == name || script.Name == "pre" + name || script.Name == "post" + name)
+                    .Select(script => new { script.Name, script.Body })))))
+        }).ToList();
+    }
+
+    private static int? ScriptPort(string script)
+    {
+        var match = System.Text.RegularExpressions.Regex.Match(script, @"(?:--port[=\s]+|-p\s+|\bPORT=)(\d{2,5})\b");
+        return match.Success && int.TryParse(match.Groups[1].Value, out var port) && port is > 0 and <= 65535 ? port : null;
     }
 
     private static bool IsHook(string name, HashSet<string> names) =>
@@ -147,13 +188,14 @@ public static class ProjectScanner
     // The name becomes part of a cmd.exe command line; keep to characters that need no quoting.
     private static bool IsSafeName(string name) => name.Length is > 0 and <= 80 && name.All(c => char.IsLetterOrDigit(c) || c is ':' or '-' or '_' or '.' or '/' or '@');
 
-    private static string PackageManager(string folder, JsonElement root)
+    private static string PackageManager(string folder, JsonElement root, IReadOnlyList<string>? allowedRoots)
     {
         if (root.TryGetProperty("packageManager", out var declared) && declared.ValueKind == JsonValueKind.String && declared.GetString() is { } value)
             foreach (var manager in new[] { "bun", "pnpm", "yarn", "npm" }) if (value.StartsWith(manager + "@", StringComparison.OrdinalIgnoreCase)) return manager;
         // Workspaces keep the lockfile at the repository root, a few levels up.
         for (var directory = new DirectoryInfo(folder); directory is not null && directory.FullName.Length > 3; directory = directory.Parent)
         {
+            if (allowedRoots is not null && !ServiceChatScope.Includes(directory.FullName, allowedRoots)) break;
             if (File.Exists(Path.Combine(directory.FullName, "bun.lockb")) || File.Exists(Path.Combine(directory.FullName, "bun.lock"))) return "bun";
             if (File.Exists(Path.Combine(directory.FullName, "pnpm-lock.yaml"))) return "pnpm";
             if (File.Exists(Path.Combine(directory.FullName, "yarn.lock"))) return "yarn";
