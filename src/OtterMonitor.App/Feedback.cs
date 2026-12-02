@@ -205,6 +205,10 @@ public partial class MainWindow
             check(Math.Abs(MonitorColumn.ActualWidth - leftWidth) < 1, "The splitter can also give the space back to the service list");
             check(ActualHeight >= requestedHeight - 1 && double.IsPositiveInfinity(DenseScroll.MaxHeight) && DenseScroll.ViewportHeight > 302,
                 $"The complete window and service list can grow to the available screen height ({ActualHeight:0}/{requestedHeight:0} px) beyond their former limits");
+            UpdateAssistantRows(); UpdateLayout();
+            check(double.IsPositiveInfinity(DenseScroll.MaxHeight)
+                && Math.Abs(DenseScroll.TranslatePoint(new Point(0, DenseScroll.ActualHeight), this).Y - UsageSection.TranslatePoint(new Point(), this).Y) <= 1,
+                "Refreshing assistant quotas keeps the chat's service viewport extended to the fixed footer");
             check(DenseScroll.TranslatePoint(new Point(), DensePorts).Y < 1,
                 "The service list stays at the top of the monitor when the chat makes the window taller");
             Width = width; UpdateLayout();

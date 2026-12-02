@@ -128,7 +128,9 @@ public partial class MainWindow
         // Recover vertical space from section margins when quota rows are present.
         var extra = anyVisible ? 28 : 0;
         MinHeight = 196 + extra;
-        DenseScroll.MaxHeight = 302 - extra;
+        // The cap belongs to the auto-sized compact window. Quota refreshes also
+        // run while chat is open or the user has resized the monitor manually.
+        DenseScroll.MaxHeight = SizeToContent == SizeToContent.Manual ? double.PositiveInfinity : 302 - extra;
     }
 
     private async void Usage_Click(object sender, RoutedEventArgs e)
@@ -241,6 +243,10 @@ public partial class MainWindow
                             && text.TranslatePoint(new Point(), button).Y >= 3;
                     }), "Quota hover surfaces have outer spacing and vertical padding around their text");
                     SizeToContent = SizeToContent.Manual; Width = 720; Height = 820; UpdateLayout();
+                    UpdateAssistantRows(); UpdateLayout();
+                    check(double.IsPositiveInfinity(DenseScroll.MaxHeight) && DenseScroll.ViewportHeight > 302
+                        && Math.Abs(DenseScroll.TranslatePoint(new Point(0, DenseScroll.ActualHeight), this).Y - UsageSection.TranslatePoint(new Point(), this).Y) <= 1,
+                        "Quota updates preserve the full-height service viewport in a manually resized monitor without chat");
                     var footerY = UsageSection.TranslatePoint(new Point(0, 0), this).Y;
                     check(Math.Abs(UsageSection.TranslatePoint(new Point(0, UsageSection.ActualHeight), this).Y - (ActualHeight - 2)) <= 1,
                         "Compact usage footer stays at the bottom when the window is manually resized");

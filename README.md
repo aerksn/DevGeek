@@ -6,6 +6,10 @@ En liten Windows-app för lokala utvecklingsportar och snabbstarter. Byggd i C# 
 
 ## Installera
 
+### Nytt i 1.8.1
+
+Tjänstelistan fortsätter fylla hela höjden när chatten är öppen eller fönstret har ändrats manuellt. Tidigare kunde uppdateringen av Codex- och Claude-kvoterna återställa listans maxhöjd och lämna tom yta under en kort scroll. Listan sträcker sig nu ned till den fasta kvotraden även efter återkommande kvotuppdateringar.
+
 ### Nytt i 1.8.0
 
 **Prata med Otter** är en tjänstechatt som fälls ut till höger om listan. Skriv vilka tjänster du vill starta, starta om, pausa eller stoppa. Du får ett förslag, eller högst två alternativ, med åtgärd, kommando och port. Godkänn en enskild tjänst eller hela förslaget innan något körs.

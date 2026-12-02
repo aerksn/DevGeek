@@ -290,7 +290,7 @@
         </Grid>
         <Border Background="{StaticResource LineBrush}" Height="1" VerticalAlignment="Bottom" IsHitTestVisible="False" />
         <Grid x:Name="DensePorts" Grid.Row="1">
-          <ScrollViewer x:Name="DenseScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" MinHeight="156" MaxHeight="302" VerticalAlignment="Top" VerticalContentAlignment="Top" Padding="0">
+          <ScrollViewer x:Name="DenseScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" MinHeight="156" MaxHeight="302" VerticalAlignment="Stretch" VerticalContentAlignment="Top" Padding="0">
             <StackPanel>
               <DockPanel x:Name="ServiceListHeading" Visibility="Collapsed" Margin="12,10,12,6">
                 <TextBlock x:Name="ServiceListCount" DockPanel.Dock="Right" FontSize="10" Foreground="{StaticResource MutedBrush}" HorizontalAlignment="Right" />
