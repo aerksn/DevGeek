@@ -190,7 +190,8 @@ public partial class MainWindow
                 "The service chat is embedded on the right of the monitor in the same window");
             var chatWidth = ChatHost.ActualWidth;
             var width = Width;
-            Width += 230; Height = 820; UpdateLayout();
+            var requestedHeight = Math.Min(820, SystemParameters.WorkArea.Height);
+            Width += 230; Height = requestedHeight; UpdateLayout();
             check(ChatHost.ActualWidth > chatWidth && Math.Abs(ServiceShell.ActualWidth - MonitorColumn.ActualWidth - ChatDividerColumn.ActualWidth - ChatColumn.ActualWidth) < 1,
                 "Widening the window expands both panes without leaving unused horizontal space");
             var leftWidth = MonitorColumn.ActualWidth;
@@ -202,8 +203,8 @@ public partial class MainWindow
             ChatDivider.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(ChatDivider)!, 0, Key.Right) { RoutedEvent = Keyboard.KeyDownEvent });
             UpdateLayout();
             check(Math.Abs(MonitorColumn.ActualWidth - leftWidth) < 1, "The splitter can also give the space back to the service list");
-            check(ActualHeight >= 819 && double.IsPositiveInfinity(DenseScroll.MaxHeight) && DenseScroll.ViewportHeight > 302,
-                "The complete window and service list can grow taller than their former height limits");
+            check(ActualHeight >= requestedHeight - 1 && double.IsPositiveInfinity(DenseScroll.MaxHeight) && DenseScroll.ViewportHeight > 302,
+                $"The complete window and service list can grow to the available screen height ({ActualHeight:0}/{requestedHeight:0} px) beyond their former limits");
             check(DenseScroll.TranslatePoint(new Point(), DensePorts).Y < 1,
                 "The service list stays at the top of the monitor when the chat makes the window taller");
             Width = width; UpdateLayout();
